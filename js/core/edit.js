@@ -70,6 +70,7 @@ export function checkChange(state, monthObj, slotId, col, name) {
   return out.sort((a, b) => rank[a.level] - rank[b.level]);
 }
 
+const reverseOf = (from, to) => `${from || 'bỏ trống'} thay ${to || 'ô trống'} (đổi tay`;
 const clean = (v) => String(v || '').replace(/\s*\|\s*/g, ' / ').trim().slice(0, 300);
 
 // Đổi ô và ghi lại ai đổi, đổi gì, vì sao. Trả về { month, record }.
@@ -87,6 +88,11 @@ export function applyChange(monthObj, { slotId, col, name, note = '', by = '', w
   slot.notes = { ...slot.notes };
   if (name === from) {
     if (record.reason) slot.notes[col] = record.reason; else delete slot.notes[col];
+  } else if (old.lastIndexOf(reverseOf(from, name)) >= 0 && !old.slice(old.lastIndexOf(reverseOf(from, name))).includes('; ')) {
+    // Đổi ngược đúng lần vừa rồi (hoàn tác): bỏ dòng ghi chú của lần đó.
+    const rest = old.slice(0, old.lastIndexOf(reverseOf(from, name))).replace(/;\s*$/, '');
+    if (rest) slot.notes[col] = rest; else delete slot.notes[col];
+    record.reason = record.reason || 'đổi lại như cũ';
   } else {
     const text = `${name || 'bỏ trống'} thay ${from || 'ô trống'} (đổi tay${record.reason && record.reason !== old ? `: ${record.reason}` : ', chưa ghi lý do'})`;
     slot.notes[col] = old ? `${old}; ${text}` : text;

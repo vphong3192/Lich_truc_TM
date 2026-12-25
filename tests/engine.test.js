@@ -235,3 +235,12 @@ test('cọc 1 hoặc cọc 2 làm được SA thực quản thì kiêm; buổi b
   const free = m.slots.filter((s) => s.id !== tet.id).map((s) => s.planned.c1).slice(0, 12);
   assert.equal(new Set(free).size, 12);
 });
+
+test('hoàn tác trả ghi chú về như trước nhưng vẫn lưu lịch sử', () => {
+  const m = generate(makeState(), '2027-02', none());
+  const s = m.slots[2];
+  const one = applyChange(m, { slotId: s.id, col: 'c1', name: 'A9', note: 'thử' }).month;
+  const two = applyChange(one, { slotId: s.id, col: 'c1', name: s.c1, note: '' }).month;
+  assert.equal(two.slots[2].notes.c1, s.notes.c1);
+  assert.equal(two.edits.length, 2);
+});
