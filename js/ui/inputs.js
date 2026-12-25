@@ -1,19 +1,13 @@
-import { ledger } from '../core/index.js';
+import { ledger, leaveBlocks, deadlineFor, fillWeekly } from '../core/index.js';
 import { h, short, field, select, doctorOptions, weekdayName, LEAVE_TYPES, COL_LABEL, addMonths } from './dom.js';
 import { peekMonth, ensureMonth } from './month.js';
 
 const WEEK_TYPES = { canthiep: COL_LABEL.canthiep, nhip: COL_LABEL.nhip };
 
-// Công văn phải nộp trước ngày `leaveDeadlineDay` của tháng liền trước tháng trực.
-function leaveNote(state, leave) {
+function leaveNote(state, month, leave) {
+  if (leaveBlocks(leave, month, state.settings)) return 'Được hoãn';
   if (leave.type === 'viecrieng') return 'BS tự đổi trực';
-  if (leave.type === 'congtac' || leave.type === 'dihoc') {
-    const day = String(state.settings.leaveDeadlineDay).padStart(2, '0');
-    const deadline = `${addMonths(leave.from.slice(0, 7), -1)}-${day}`;
-    if (!leave.submitted) return 'Chưa ghi ngày nộp công văn';
-    if (leave.submitted >= deadline) return 'Nộp muộn';
-  }
-  return 'Được hoãn';
+  return `Nộp sau hạn ${short(deadlineFor(month, state.settings.leaveDeadlineDay))}`;
 }
 
 function change(app, fn) {
@@ -48,7 +42,7 @@ function leaveSection(app, m) {
 
   return h('section', null,
     h('h2', null, 'Công tác và nghỉ'),
-    h('p', { class: 'muted' }, `Công văn nộp trước ngày ${app.state.settings.leaveDeadlineDay} của tháng trước mới được hoãn trực. Việc riêng thì bác sỹ tự đổi.`),
+    h('p', { class: 'muted' }, `Công tác, đi học: công văn nộp chậm nhất ngày ${app.state.settings.leaveDeadlineDay} của tháng trước mới được hoãn. Cưới hỏi, việc tang được hoãn. Việc riêng bác sỹ tự đổi.`),
     form([field('Bác sỹ', who), field('Loại', type), field('Từ ngày', from), field('Đến ngày', to),
       field('Ngày nộp', submitted), field('Ghi chú', note)], 'Thêm', () => {
       if (to.value < from.value) return app.toast('Ngày kết thúc đang trước ngày bắt đầu', true);
@@ -57,7 +51,7 @@ function leaveSection(app, m) {
     }),
     table(['Bác sỹ', 'Loại', 'Ngày', 'Xử lý', 'Ghi chú'], m.inputs.leaves.map((l, i) => [
       [l.name, LEAVE_TYPES[l.type] ?? l.type, l.from === l.to ? short(l.from) : `${short(l.from)}–${short(l.to)}`,
-        leaveNote(app.state, l), l.note],
+        leaveNote(app.state, app.month, l), l.note],
       () => change(app, (month) => month.inputs.leaves.splice(i, 1)),
     ]), 'Chưa có ai báo công tác hay nghỉ.'));
 }
@@ -102,11 +96,18 @@ function weekSection(app, m) {
       const list = names.value.split(/\s*[-,–]\s*/).filter(Boolean);
       const unknown = list.filter((n) => !app.state.doctors.some((d) => d.name === n));
       if (unknown.length) return app.toast('Không có trong danh sách: ' + unknown.join(', '), true);
-      change(app, (month) => month.inputs.weeks.push({ type: type.value, from: from.value, to: to.value, names: list }));
+      change(app, (month) => {
+        month.inputs.weeks.push({ type: type.value, from: from.value, to: to.value, names: list });
+        fillWeekly(month);
+      });
     }),
     table(['Loại', 'Ngày', 'Người trực'], m.inputs.weeks.map((w, i) => [
       [WEEK_TYPES[w.type] ?? w.type, `${short(w.from)}–${short(w.to)}`, w.names.join(' - ')],
-      () => change(app, (month) => month.inputs.weeks.splice(i, 1)),
+      () => change(app, (month) => {
+        const [gone] = month.inputs.weeks.splice(i, 1);
+        for (const s of month.slots) if (gone.from <= s.date && s.date <= gone.to) s[gone.type] = '';
+        fillWeekly(month);
+      }),
     ]), 'Chưa phân tuần can thiệp.'));
 }
 
@@ -132,14 +133,14 @@ function debtSection(app) {
   const balance = ledger(app.state, app.month).filter((d) => d.count);
   return h('section', null,
     h('h2', null, 'Sổ trực bù'),
-    h('p', { class: 'muted' }, 'Số dương là còn nợ buổi, số âm là đã trực thay. Lịch xếp tự ghi; dưới đây để thêm tay.'),
+    h('p', { class: 'muted' }, 'Số dư mang sang tháng này: số dương là còn nợ buổi, số âm là đã trực thay. Lịch xếp tự ghi; dưới đây để thêm tay.'),
     table(['Bác sỹ', 'Vòng', 'Còn nợ'], balance.map((d) => [[d.name, COL_LABEL[d.queue] ?? '', d.count], null]), 'Không ai đang nợ buổi.'),
     h('h3', null, 'Nhập tay'),
     form([field('Bác sỹ', who), field('Số buổi', count), field('Lý do', reason)], 'Thêm', () =>
-      app.update((state) => (state.debts ??= []).push({ name: who.value, month: app.month,
+      app.update((state) => (state.debts ??= []).push({ name: who.value, month: addMonths(app.month, -1),
         count: Number(count.value), reason: reason.value.trim() }))),
-    table(['Bác sỹ', 'Tháng', 'Số buổi', 'Lý do'], manual.map((d, i) => [
-      [d.name, short(d.month + '-01').split('/')[1] + '/' + d.month.slice(0, 4), d.count, d.reason],
+    table(['Bác sỹ', 'Phát sinh tháng', 'Số buổi', 'Lý do'], manual.map((d, i) => [
+      [d.name, `${Number(d.month.slice(5))}/${d.month.slice(0, 4)}`, d.count, d.reason],
       () => app.update((state) => state.debts.splice(i, 1)),
     ]), 'Chưa có dòng nhập tay.'));
 }

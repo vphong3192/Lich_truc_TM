@@ -7,7 +7,10 @@ function rename(state, from, to) {
   const walk = (x) => {
     if (typeof x === 'string') return x === from ? to : x.split(' - ').map((p) => (p === from ? to : p)).join(' - ');
     if (Array.isArray(x)) return x.map(walk);
-    if (x && typeof x === 'object') for (const k of Object.keys(x)) if (k !== 'note' && k !== 'notes') x[k] = walk(x[k]);
+    if (x && typeof x === 'object') for (const k of Object.keys(x)) {
+      if (k !== 'note' && k !== 'notes') x[k] = walk(x[k]);
+      if (k === from) { x[to] = x[k]; delete x[k]; }
+    }
     return x;
   };
   walk(state);

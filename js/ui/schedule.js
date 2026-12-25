@@ -1,4 +1,4 @@
-import { generate, check, COLS } from '../core/index.js';
+import { generate, check, splitNames, COLS } from '../core/index.js';
 import { exportMonth } from '../data/excel.js';
 import { h, short, monthLabel, weekdayName, weekdayNo, select, doctorOptions, field,
   COL_LABEL, QUEUES, STATUS } from './dom.js';
@@ -17,10 +17,17 @@ function generateMonth(app) {
   const current = peekMonth(app.state, app.month);
   if (isGenerated(current) && !confirm('Xếp lại sẽ thay toàn bộ lịch tháng này, kể cả chỗ đã sửa tay. Tiếp tục?')) return;
   app.ui.cell = null;
-  app.update((state) => {
-    const m = ensureMonth(state, app.month);
-    state.months[app.month] = generate(state, app.month, m.inputs);
-  });
+  // Xếp mất vài giây: hiện thông báo rồi mới chạy để trình duyệt kịp vẽ.
+  const busy = h('div', { class: 'busy', role: 'status' }, h('p', null, 'Đang xếp lịch…'));
+  document.body.append(busy);
+  setTimeout(async () => {
+    try {
+      await app.update((state) => {
+        const m = ensureMonth(state, app.month);
+        state.months[app.month] = generate(state, app.month, m.inputs);
+      });
+    } finally { busy.remove(); }
+  }, 50);
 }
 
 function setStatus(app, status, reviewNote = '') {
@@ -93,10 +100,14 @@ function grid(app, m, problems) {
     marks.set(key, cur);
   }
   const focus = app.ui.focus;
+  const docs = new Map(app.state.doctors.map((d) => [d.name, d]));
   const cell = (s, col) => {
     const value = s[col] || '';
     const mark = marks.get(s.id + '|' + col);
-    const hit = focus && value.split(' - ').includes(focus);
+    const hit = focus && splitNames(value).includes(focus);
+    const doc = docs.get(value);
+    const extra = col === 'tee' ? doc?.consultant && `${doc.consultant} tham vấn`
+      : ['c1', 'c2', 'hm'].includes(col) && doc?.companion && `+ ${doc.companion}`;
     const open = app.ui.cell?.slotId === s.id && app.ui.cell.col === col;
     const note = s.notes?.[col];
     return h('td', { class: col, 'data-label': COL_LABEL[col] },
@@ -105,7 +116,7 @@ function grid(app, m, problems) {
         title: [...(mark?.messages ?? []), note].filter(Boolean).join('\n') || null,
         'aria-label': `${COL_LABEL[col]} ${slotTitle(s)}: ${value || 'trống'}`,
         onClick: () => openCell(app, s.id, col),
-      }, value || '–'));
+      }, value || '–', extra ? h('small', null, ' ' + extra) : null));
   };
   return h('div', { class: 'table-wrap' }, h('table', { class: 'schedule' },
     h('thead', null, h('tr', null, h('th', null, 'Ngày'), h('th', null, 'Thứ'),
@@ -114,7 +125,7 @@ function grid(app, m, problems) {
       const off = s.holiday || weekdayNo(s.date) === 0;
       const cls = [off ? 'sunday' : weekdayNo(s.date) === 6 ? 'saturday' : '',
         weekdayNo(s.date) === 1 && m.slots[i - 1]?.date !== s.date ? 'week-start' : '',
-        focus && !COLS.some((c) => (s[c] || '').split(' - ').includes(focus)) ? 'dim' : ''].join(' ');
+        focus && !COLS.some((c) => splitNames(s[c]).includes(focus)) ? 'dim' : ''].join(' ');
       return h('tr', { class: cls },
         h('th', { scope: 'row' }, short(s.date)),
         h('td', { class: 'wd' }, weekdayName(s.date), s.shift && h('small', null, ' ' + SHIFT[s.shift])),
@@ -201,10 +212,12 @@ function footer(m) {
   const leaves = m.inputs.leaves.map((l) => h('li', null,
     `${l.name} ${short(l.from)}${l.to !== l.from ? '–' + short(l.to) : ''}${l.note ? ': ' + l.note : ''}`));
   const cuts = (m.cuts ?? []).map((c) => h('li', null, [c.name, COL_LABEL[c.queue], c.date && short(c.date), c.reason].filter(Boolean).join(', ')));
+  const debts = (m.debts ?? []).filter((d) => d.count > 0).map((d) => h('li', null, `${d.name}, ${COL_LABEL[d.queue] ?? ''}: ${d.reason}`));
   const block = (title, items) => items.length ? h('section', null, h('h3', null, title), h('ul', null, items)) : null;
   return h('div', { class: 'footnotes' },
     block(`${monthLabel(m.month)} dừng tại`, stops),
     block('Được cắt buổi', cuts),
+    block('Còn nợ, trực bù sau', debts),
     block('Lịch công tác', leaves),
     block('Đổi trực', notes));
 }

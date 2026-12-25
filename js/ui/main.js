@@ -86,7 +86,7 @@ function render() {
   const fileInput = h('input', { type: 'file', accept: '.json,application/json', hidden: true,
     onChange: (e) => e.target.files[0] && app.importSeed(e.target.files[0]) });
 
-  root.replaceChildren(
+  const parts = [
     h('header', { class: 'top' },
       h('strong', { class: 'brand' }, 'Lịch trực TT Tim mạch'),
       h('nav', null, Object.entries(VIEWS).map(([id, [label]]) =>
@@ -108,7 +108,9 @@ function render() {
           h('p', null, 'Nạp file seed.json (danh sách bác sỹ, vòng tua, lịch tháng trước), hoặc tự thêm ở mục Bác sỹ & vòng tua.'),
           h('button', { class: 'primary', onClick: () => fileInput.click() }, 'Chọn file dữ liệu'))
       : VIEWS[view][1](app)),
-  );
+  ];
+  // replaceChildren in chữ "false" nếu nhận giá trị rỗng, nên lọc trước.
+  root.replaceChildren(...parts.filter(Boolean));
   window.scrollTo(scroll[0], scroll[1]);
   const wrap = root.querySelector('.table-wrap');
   if (wrap) wrap.scrollLeft = scroll[2];
