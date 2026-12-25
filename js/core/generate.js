@@ -62,7 +62,7 @@ function swap(a, b, col, reason) {
   note(b, col, `đổi cho ${y} ${reason}`);
 }
 
-// Xếp cọc 1 khoa trùng ngày với cọc 1 BV.
+// Cố xếp cọc 1 khoa trùng ngày với cọc 1 BV (quy tắc mềm).
 function alignHospital(ctx, m, locked) {
   for (const item of m.inputs.bv || []) {
     const slot = m.slots.find((s) => s.date === item.date && (!item.shift || s.shift === item.shift));
@@ -74,17 +74,9 @@ function alignHospital(ctx, m, locked) {
         .filter((s) => s.c1 === item.name && !locked.has(s.id))
         .filter((s) => !blockedLeave(m, ctx.settings, slot.c1, s.date))
         .sort((a, b) => Math.abs(dayDiff(slot.date, a.date)) - Math.abs(dayDiff(slot.date, b.date)));
-      if (options.length) swap(slot, options[0], 'c1', 'để trực cọc 1 BV');
-      else {
-        // Hết lượt trong tua: nhận thêm buổi, người bị thay được trả lại tháng sau.
-        const other = slot.c1;
-        slot.c1 = item.name;
-        note(slot, 'c1', `trực cọc 1 BV, thay ${other}`);
-        if (other) {
-          m.debts.push({ name: other, queue: 'c1', month: m.month, count: 1, reason: `${item.name} trực thay (cọc 1 BV)` });
-          m.debts.push({ name: item.name, queue: 'c1', month: m.month, count: -1, reason: `trực thay ${other}` });
-        }
-      }
+      // Trùng ngày chỉ là quy tắc mềm: không còn lượt để đổi thì giữ nguyên, không trực thêm.
+      if (!options.length) continue;
+      swap(slot, options[0], 'c1', 'để trực cọc 1 BV');
     }
     locked.add(slot.id);
   }
