@@ -4,14 +4,16 @@ import { scheduleView } from './schedule.js';
 import { inputsView } from './inputs.js';
 import { doctorsView } from './doctors.js';
 import { summaryView } from './summary.js';
+import { busyView } from './busy.js';
 
 const root = document.getElementById('app');
 const store = createStore();
 const VIEWS = {
-  lich: ['Lịch tháng', scheduleView],
-  dauvao: ['Đầu vào tháng', inputsView],
-  bacsy: ['Bác sỹ & vòng tua', doctorsView],
-  tonghop: ['Tổng hợp năm', summaryView],
+  lich: ['Lịch trực', scheduleView],
+  ban: ['Ai đang bận', busyView],
+  tonghop: ['Thống kê buổi trực', summaryView],
+  dauvao: ['Đầu vào tháng', inputsView, 'edit'],
+  bacsy: ['Bác sỹ & vòng tua', doctorsView, 'edit'],
 };
 
 const app = {
@@ -30,6 +32,8 @@ const app = {
     }
   },
   render: () => render(),
+  // Mặc định chỉ xem; sửa được khi nguồn dữ liệu cho ghi và người dùng bật chỉnh sửa.
+  canEdit: () => !store.readonly && !!app.ui.editing,
   toast(text, bad) {
     const el = h('div', { class: 'toast' + (bad ? ' bad' : ''), role: 'status' }, text);
     document.body.append(el);
@@ -38,8 +42,7 @@ const app = {
   async importSeed(file) {
     try {
       app.state = await store.importSeed(JSON.parse(await file.text()));
-      const months = Object.keys(app.state.months).sort();
-      if (months.length) app.month = months.at(-1);
+      pickMonth();
       app.toast('Đã nạp dữ liệu');
       render();
     } catch (e) {
@@ -52,7 +55,15 @@ function nextMonth() {
   return addMonths(new Date().toISOString().slice(0, 7), 1);
 }
 
-const currentView = () => (VIEWS[location.hash.slice(1)] ? location.hash.slice(1) : 'lich');
+const visible = () => Object.entries(VIEWS).filter(([, v]) => v[2] !== 'edit' || app.canEdit());
+const currentView = () => (visible().some(([id]) => id === location.hash.slice(1)) ? location.hash.slice(1) : 'lich');
+
+// Mở tháng hiện tại nếu đã có lịch, không thì tháng mới nhất.
+function pickMonth() {
+  const months = Object.keys(app.state.months).sort();
+  const now = new Date().toISOString().slice(0, 7);
+  if (months.length) app.month = months.includes(now) ? now : months.at(-1);
+}
 
 // Nút đăng nhập do lớp dữ liệu (Google) vẽ vào khung này.
 function loginView() {
@@ -69,8 +80,7 @@ function loginView() {
 async function load() {
   try {
     app.state = await store.load();
-    const months = Object.keys(app.state.months).sort();
-    if (months.length) app.month = months.at(-1);
+    pickMonth();
     render();
   } catch (e) {
     app.toast('Không tải được dữ liệu: ' + e.message, true);
@@ -89,24 +99,29 @@ function render() {
   const parts = [
     h('header', { class: 'top' },
       h('strong', { class: 'brand' }, 'Lịch trực TT Tim mạch'),
-      h('nav', null, Object.entries(VIEWS).map(([id, [label]]) =>
+      h('nav', null, visible().map(([id, [label]]) =>
         h('a', { href: '#' + id, 'aria-current': id === view ? 'page' : null }, label))),
       h('span', { class: 'account' },
         h('span', { class: 'muted' }, store.mode === 'google' ? user?.email ?? '' : 'Lưu trong trình duyệt này'),
-        h('button', { class: 'link', onClick: () => fileInput.click() }, 'Nạp dữ liệu'),
+        !store.readonly && h('button', { class: 'link', onClick: () => fileInput.click() }, 'Nạp dữ liệu'),
+        !store.readonly && h('label', { class: 'switch' },
+          h('input', { type: 'checkbox', checked: !!app.ui.editing, onChange: (e) => {
+            app.ui.editing = e.target.checked; app.ui.cell = null; app.ui.day = null;
+            app.ui.layout = e.target.checked ? 'table' : 'calendar'; render();
+          } }), 'Chỉnh sửa'),
         store.mode === 'google' && h('button', { class: 'link', onClick: async () => {
           await store.signOut(); app.state = null; render();
         } }, 'Đăng xuất'),
         fileInput)),
-    view !== 'tonghop' && view !== 'bacsy' && h('div', { class: 'monthbar' },
+    view !== 'bacsy' && h('div', { class: 'monthbar' },
       h('button', { 'aria-label': 'Tháng trước', onClick: () => goMonth(-1) }, '‹'),
       h('h1', null, monthLabel(app.month)),
       h('button', { 'aria-label': 'Tháng sau', onClick: () => goMonth(1) }, '›')),
     h('main', null, needsData && view !== 'bacsy'
       ? h('section', { class: 'empty' },
           h('h2', null, 'Chưa có danh sách bác sỹ'),
-          h('p', null, 'Nạp file seed.json (danh sách bác sỹ, vòng tua, lịch tháng trước), hoặc tự thêm ở mục Bác sỹ & vòng tua.'),
-          h('button', { class: 'primary', onClick: () => fileInput.click() }, 'Chọn file dữ liệu'))
+          h('p', null, store.readonly ? 'Bảng dữ liệu đang trống.' : 'Chọn file dữ liệu lịch trực (seed.json) để xem.'),
+          !store.readonly && h('button', { class: 'primary', onClick: () => fileInput.click() }, 'Chọn file dữ liệu'))
       : VIEWS[view][1](app)),
   ];
   // replaceChildren in chữ "false" nếu nhận giá trị rỗng, nên lọc trước.
@@ -119,12 +134,13 @@ function render() {
 function goMonth(n) {
   app.month = addMonths(app.month, n);
   app.ui.cell = null;
+  app.ui.day = null;
   render();
 }
 
-window.addEventListener('hashchange', () => { app.ui.cell = null; render(); });
+window.addEventListener('hashchange', () => { app.ui.cell = null; app.ui.day = null; render(); });
 window.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && app.ui.cell) { app.ui.cell = null; render(); }
+  if (e.key === 'Escape' && (app.ui.cell || app.ui.day)) { app.ui.cell = app.ui.day = null; render(); }
 });
 
 if (store.mode === 'google' && !store.user()) render();

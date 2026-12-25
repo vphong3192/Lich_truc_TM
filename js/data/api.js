@@ -1,7 +1,7 @@
 // Lớp dữ liệu duy nhất mà giao diện được gọi.
 import * as config from './config.js';
 import { DEFAULT_SETTINGS } from '../core/common.js';
-import { pseudonymize } from './names.js';
+import { tablesToState } from './sheet.js';
 
 const STATE_KEY = 'lichtruc.state';
 const CONFIG_KEY = 'lichtruc.config';
@@ -15,7 +15,7 @@ export function readConfig() {
   const saved = JSON.parse(globalThis.localStorage?.getItem(CONFIG_KEY) || '{}');
   return {
     clientId: saved.clientId || config.GOOGLE_CLIENT_ID,
-    scriptUrl: saved.scriptUrl || config.APPS_SCRIPT_URL,
+    sheetId: saved.sheetId || config.SPREADSHEET_ID,
   };
 }
 
@@ -31,6 +31,7 @@ function checkSeed(obj) {
 function localStore() {
   return {
     mode: 'local',
+    readonly: false,
     async load() {
       const raw = localStorage.getItem(STATE_KEY);
       return raw ? JSON.parse(raw) : emptyState();
@@ -55,77 +56,62 @@ const loadScript = (src) => new Promise((resolve, reject) => {
   document.head.append(el);
 });
 
-const emailOf = (jwt) => JSON.parse(new TextDecoder().decode(
-  Uint8Array.from(atob(jwt.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0)))).email;
+// Chế độ xem: đọc thẳng Google Sheet bằng tài khoản Gmail của người mở trang.
+function googleStore({ clientId, sheetId }) {
+  let token = null, user = null;
+  const SCOPE = 'https://www.googleapis.com/auth/spreadsheets.readonly email';
 
-function googleStore({ clientId, scriptUrl }) {
-  let token = null, user = null, rev = 0;
-
-  async function call(action, body = {}) {
-    if (!token) throw new Error('Chưa đăng nhập');
-    // text/plain để trình duyệt không gửi preflight (Apps Script không trả lời OPTIONS).
-    const res = await fetch(scriptUrl, {
-      method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ action, idToken: token, ...body }),
-    });
-    const json = await res.json();
-    if (!json.ok) throw new Error(json.error || 'Lỗi máy chủ');
-    return json.data;
+  async function get(url) {
+    const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+    if (res.status === 403 || res.status === 404) throw new Error('Gmail này chưa được chia sẻ Sheet lịch trực');
+    if (res.status === 401) throw new Error('Phiên đăng nhập hết hạn, hãy tải lại trang và đăng nhập');
+    if (!res.ok) throw new Error(`Không đọc được Google Sheet (lỗi ${res.status})`);
+    return res.json();
   }
 
-  const store = {
+  return {
     mode: 'google',
+    readonly: true,
+    // Vẽ nút đăng nhập vào container; Google mở cửa sổ xin quyền khi bấm.
     async signIn(container) {
       await loadScript('https://accounts.google.com/gsi/client');
-      return new Promise((resolve) => {
-        google.accounts.id.initialize({
-          client_id: clientId, auto_select: true,
-          callback: ({ credential }) => {
-            token = credential;
-            user = { email: emailOf(credential) };
+      return new Promise((resolve, reject) => {
+        const client = google.accounts.oauth2.initTokenClient({
+          client_id: clientId,
+          scope: SCOPE,
+          callback: async (res) => {
+            if (res.error) return reject(new Error('Đăng nhập không thành công'));
+            token = res.access_token;
+            const info = await get('https://www.googleapis.com/oauth2/v3/userinfo').catch(() => ({}));
+            user = { email: info.email || '' };
             resolve(user);
           },
         });
-        if (container) google.accounts.id.renderButton(container, { theme: 'outline', size: 'large' });
-        google.accounts.id.prompt();
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = 'Đăng nhập bằng Gmail';
+        button.onclick = () => client.requestAccessToken();
+        if (container) container.append(button); else client.requestAccessToken();
       });
     },
     signOut() {
+      if (token) globalThis.google?.accounts.oauth2.revoke(token);
       token = null; user = null;
-      globalThis.google?.accounts.id.disableAutoSelect();
     },
     user: () => user,
     async load() {
-      const data = await call('load');
-      rev = data.rev;
-      if (data.ai) store.parseLeaves = parseLeaves; else delete store.parseLeaves;
-      return data.state ? { ...emptyState(), ...data.state } : emptyState();
-    },
-    // Máy chủ từ chối nếu người kia đã lưu sau lần tải gần nhất.
-    async save(state) { rev = (await call('save', { state, rev })).rev; },
-    async importSeed(obj) {
-      const state = checkSeed(obj);
-      await store.save(state);
-      return state;
+      if (!token) throw new Error('Chưa đăng nhập');
+      const base = `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}`;
+      const meta = await get(`${base}?fields=sheets.properties.title`);
+      const titles = meta.sheets.map((s) => s.properties.title);
+      const query = titles.map((t) => `ranges=${encodeURIComponent(`'${t}'`)}`).join('&');
+      const data = await get(`${base}/values:batchGet?${query}&valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=FORMATTED_STRING`);
+      return tablesToState(Object.fromEntries(titles.map((t, i) => [t, data.valueRanges[i].values || []])));
     },
   };
-
-  let names = [];
-  const load = store.load;
-  store.load = async () => {
-    const state = await load();
-    names = state.doctors.map((d) => d.name);
-    return state;
-  };
-  async function parseLeaves(text, month) {
-    const { text: safe, codes } = pseudonymize(text, names);
-    const rows = await call('parseLeaves', { text: safe, month });
-    return rows.map((r) => ({ ...r, name: codes.get(r.name) || r.name }));
-  }
-  return store;
 }
 
 export function createStore() {
   const c = readConfig();
-  return c.clientId && c.scriptUrl ? googleStore(c) : localStore();
+  return c.clientId && c.sheetId ? googleStore(c) : localStore();
 }

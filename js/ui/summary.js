@@ -1,22 +1,37 @@
+// Thống kê buổi trực: tháng đang chọn và cộng dồn cả năm.
 import { tally } from '../core/index.js';
-import { h, select } from './dom.js';
+import { h, monthLabel } from './dom.js';
+
+const zero = { total: 0, sat: 0, sunHol: 0, bv: 0 };
 
 export function summaryView(app) {
-  const years = [...new Set(Object.keys(app.state.months).map((m) => m.slice(0, 4)).concat(app.month.slice(0, 4)))].sort();
-  const year = app.ui.year ?? app.month.slice(0, 4);
+  const year = Number(app.month.slice(0, 4));
+  const m = app.state.months[app.month];
+  const inMonth = new Map(tally({ doctors: app.state.doctors, months: m ? { [app.month]: m } : {} }, year).map((r) => [r.name, r]));
+  const rows = tally(app.state, year).map((y) => ({ name: y.name, m: inMonth.get(y.name) ?? zero, y }));
   const key = app.ui.sort ?? 'name';
-  const rows = tally(app.state, Number(year));
-  if (key !== 'name') rows.sort((a, b) => b[key] - a[key]);
-  const max = Math.max(1, ...rows.map((r) => r.sat + r.sunHol));
-  const cols = [['name', 'Bác sỹ'], ['total', 'Tổng buổi'], ['sat', 'Thứ Bảy'], ['sunHol', 'CN và lễ'], ['bv', 'Cọc 1 BV']];
+  const get = { total: (r) => r.m.total, weekend: (r) => r.m.sat + r.m.sunHol, year: (r) => r.y.total, yearWeekend: (r) => r.y.sat + r.y.sunHol };
+  if (get[key]) rows.sort((a, b) => get[key](b) - get[key](a));
+  const max = Math.max(1, ...rows.map((r) => r.m.total));
+  const head = (k, label) => h('th', { 'aria-sort': key === k ? 'descending' : null },
+    h('button', { class: 'link', onClick: () => { app.ui.sort = k; app.render(); } }, label));
+  const bar = (r) => {
+    const part = (n, cls) => n > 0 && h('i', { class: cls, style: `width:${(n / max) * 100}%` });
+    return h('span', { class: 'stack', title: `Ngày thường ${r.total - r.sat - r.sunHol}, thứ Bảy ${r.sat}, CN và lễ ${r.sunHol}` },
+      part(r.total - r.sat - r.sunHol, 'wk'), part(r.sat, 'sa'), part(r.sunHol, 'su'));
+  };
+  const showDoctor = (name) => { app.ui.focus = name; app.ui.layout = 'calendar'; location.hash = 'lich'; };
+
   return h('section', null,
-    h('div', { class: 'toolbar' }, h('h2', null, 'Cộng dồn năm'),
-      select(years.map((y) => [y, y]), year, (v) => { app.ui.year = v; app.render(); }, { 'aria-label': 'Năm' })),
-    h('p', { class: 'muted' }, 'Tự cộng từ lịch các tháng đã xếp. Bấm tên cột để sắp xếp.'),
+    h('h2', null, `Buổi trực ${monthLabel(app.month).toLowerCase()} và cả năm ${year}`),
+    h('p', { class: 'muted' }, 'Tính cọc 1, cọc 2, Hoàng Mai và cọc 1 BV. Bấm tên bác sỹ để xem ngày trực, bấm tên cột để sắp xếp.'),
+    h('p', { class: 'legend' }, [['wk', 'Ngày thường'], ['sa', 'Thứ Bảy'], ['su', 'CN và lễ']].map(([c, t]) => h('span', null, h('i', { class: c }), t))),
     h('div', { class: 'table-wrap' }, h('table', { class: 'plain numbers' },
-      h('thead', null, h('tr', null, cols.map(([k, label]) => h('th', { 'aria-sort': key === k ? 'descending' : null },
-        h('button', { class: 'link', onClick: () => { app.ui.sort = k; app.render(); } }, label))),
-        h('th', null, 'Cuối tuần và lễ'))),
-      h('tbody', null, rows.map((r) => h('tr', null, cols.map(([k]) => h('td', null, r[k])),
-        h('td', { class: 'bar' }, h('span', { style: `width:${((r.sat + r.sunHol) / max) * 100}%` })))))) ));
+      h('thead', null, h('tr', null, head('name', 'Bác sỹ'), head('total', 'Tháng này'), head('weekend', 'T7, CN, lễ'),
+        h('th', null, 'Cọc 1 BV'), h('th', null, ''), head('year', 'Cả năm'), head('yearWeekend', 'T7, CN, lễ cả năm'))),
+      h('tbody', null, rows.map((r) => h('tr', null,
+        h('td', null, h('button', { class: 'link', onClick: () => showDoctor(r.name) }, r.name)),
+        h('td', null, r.m.total), h('td', null, r.m.sat + r.m.sunHol), h('td', null, r.m.bv),
+        h('td', { class: 'bar' }, bar(r.m)),
+        h('td', null, r.y.total), h('td', null, r.y.sat + r.y.sunHol)))))));
 }

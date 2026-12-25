@@ -3,6 +3,7 @@ import { exportMonth } from '../data/excel.js';
 import { h, short, monthLabel, weekdayName, weekdayNo, select, doctorOptions, field,
   COL_LABEL, QUEUES, STATUS } from './dom.js';
 import { peekMonth, ensureMonth, isGenerated } from './month.js';
+import { calendar, dayPanel } from './calendar.js';
 
 const SHIFT = { D: 'ngày', N: 'đêm' };
 const slotTitle = (s) => `${weekdayName(s.date)} ${short(s.date)}${s.shift ? ` (${SHIFT[s.shift]})` : ''}`;
@@ -57,9 +58,13 @@ function toolbar(app, m, problems) {
     final: [btn('Mở lại để sửa', () => confirm('Lịch đã chốt. Mở lại để sửa?') && setStatus(app, 'draft'))],
   }[m.status] ?? [];
 
+  const layout = app.ui.layout ?? 'calendar';
+  const tab = (id, label) => h('button', { 'aria-pressed': String(layout === id),
+    onClick: () => { app.ui.layout = id; app.ui.cell = app.ui.day = null; app.render(); } }, label);
   return h('div', { class: 'toolbar' },
-    h('span', { class: 'badge ' + m.status }, STATUS[m.status] ?? m.status),
-    actions,
+    done && h('span', { class: 'badge ' + m.status }, STATUS[m.status] ?? m.status),
+    h('span', { class: 'tabs', role: 'group', 'aria-label': 'Kiểu xem' }, tab('calendar', 'Lịch'), tab('table', 'Bảng')),
+    app.canEdit() && actions,
     h('span', { class: 'spacer' }),
     field('Xem theo bác sỹ', select([['', 'Tất cả'], ...app.state.doctors.map((d) => [d.name, d.name])],
       app.ui.focus ?? '', (v) => { app.ui.focus = v; app.render(); })),
@@ -73,7 +78,7 @@ function problemList(app, problems) {
   if (!problems.length) return h('p', { class: 'ok' }, 'Không có lỗi theo các quy tắc đang kiểm.');
   const errors = problems.filter((p) => p.level === 'error');
   const warns = problems.filter((p) => p.level !== 'error');
-  return h('details', { class: 'problems', open: app.ui.showProblems ?? errors.length > 0,
+  return h('details', { class: 'problems', open: app.ui.showProblems ?? (app.canEdit() && errors.length > 0),
     onToggle: (e) => { app.ui.showProblems = e.target.open; } },
     h('summary', null,
       errors.length ? h('span', { class: 'count error' }, `${errors.length} lỗi`) : null,
@@ -84,8 +89,13 @@ function problemList(app, problems) {
         : p.message))));
 }
 
+// Khi sửa: mở ô để đổi người. Khi xem: tô sáng mọi buổi của người trong ô.
 function openCell(app, slotId, col) {
-  app.ui.cell = { slotId, col };
+  if (app.canEdit()) app.ui.cell = { slotId, col };
+  else {
+    const name = splitNames(peekMonth(app.state, app.month).slots.find((s) => s.id === slotId)?.[col])[0] ?? '';
+    app.ui.focus = app.ui.focus === name ? '' : name;
+  }
   app.render();
 }
 
@@ -222,19 +232,34 @@ function footer(m) {
     block('Đổi trực', notes));
 }
 
+// Ai trực hôm nay, chỉ hiện khi đang xem đúng tháng.
+function todayCard(m) {
+  const today = new Date().toLocaleDateString('sv-SE');
+  const slots = m.slots.filter((s) => s.date === today);
+  if (!slots.length) return null;
+  return h('div', { class: 'today-card' }, h('strong', null, `Trực hôm nay ${short(today)}`),
+    slots.map((s) => h('p', null, s.shift ? `${SHIFT[s.shift]}: ` : '',
+      COLS.filter((c) => s[c]).map((c) => `${COL_LABEL[c]} ${s[c]}`).join(' · '))));
+}
+
 export function scheduleView(app) {
   const m = peekMonth(app.state, app.month);
   const problems = problemsOf(app.state, m);
   const done = isGenerated(m);
+  const table = (app.ui.layout ?? 'calendar') === 'table';
   return [
     toolbar(app, m, problems),
     m.reviewNote && h('p', { class: 'note' }, 'Lãnh đạo yêu cầu sửa: ' + m.reviewNote),
-    !done && h('p', { class: 'note' }, 'Chưa xếp tháng này. Nhập cọc 1 BV, tuần trực can thiệp và lịch công tác ở ',
-      h('a', { href: '#dauvao' }, 'Đầu vào tháng'), ', rồi bấm Xếp lịch.'),
+    !done && h('p', { class: 'note' }, app.canEdit()
+      ? ['Chưa xếp tháng này. Nhập cọc 1 BV, tuần trực can thiệp và lịch công tác ở ',
+        h('a', { href: '#dauvao' }, 'Đầu vào tháng'), ', rồi bấm Xếp lịch.']
+      : `${monthLabel(app.month)} chưa có lịch dự kiến.`),
+    done && todayCard(m),
     done && problemList(app, problems),
     h('h2', { class: 'print-only' }, 'LỊCH TRỰC BÁC SĨ ' + monthLabel(m.month).toUpperCase()),
-    grid(app, m, problems),
-    footer(m),
-    drawer(app, m, problems),
+    // Bảng luôn có mặt để in đúng mẫu, kể cả khi đang xem dạng lịch.
+    done && !table && calendar(app, m),
+    h('div', { class: done && !table ? 'print-table' : '' }, (done || app.canEdit()) && grid(app, m, problems), done && footer(m)),
+    app.canEdit() && table ? drawer(app, m, problems) : dayPanel(app, m),
   ];
 }

@@ -15,3 +15,7 @@ export const peekMonth = (state, month) => state.months[month] ?? draftMonth(sta
 export const ensureMonth = (state, month) => (state.months[month] ??= draftMonth(state, month));
 
 export const isGenerated = (m) => m.slots.some((s) => s.c1 || s.c2 || s.hm);
+
+// Công tác, nghỉ của mọi tháng (một đợt có thể vắt qua hai tháng).
+export const allLeaves = (state) => Object.values(state.months).flatMap((m) => m.inputs?.leaves ?? []);
+export const leavesOn = (state, date) => allLeaves(state).filter((l) => l.from <= date && date <= (l.to || l.from));

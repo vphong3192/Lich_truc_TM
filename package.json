@@ -1,1 +1,6 @@
-{"type":"module","private":true,"scripts":{"test":"node --test"}}
+{
+  "type": "module",
+  "private": true,
+  "scripts": { "test": "node --test" },
+  "dependencies": { "exceljs": "4.4.0" }
+}
