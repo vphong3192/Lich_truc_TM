@@ -4,6 +4,7 @@ import { h, short, monthLabel, weekdayName, weekdayNo, select, doctorOptions, fi
   COL_LABEL, QUEUES, STATUS } from './dom.js';
 import { peekMonth, ensureMonth, isGenerated } from './month.js';
 import { calendar, dayPanel } from './calendar.js';
+import { pendingComments, commentText } from './notes.js';
 
 const SHIFT = { D: 'ngày', N: 'đêm' };
 const slotTitle = (s) => `${weekdayName(s.date)} ${short(s.date)}${s.shift ? ` (${SHIFT[s.shift]})` : ''}`;
@@ -242,6 +243,15 @@ function todayCard(m) {
       COLS.filter((c) => s[c]).map((c) => `${COL_LABEL[c]} ${s[c]}`).join(' · '))));
 }
 
+// Ghi chú chờ xử lý thuộc tháng đang xem (hoặc không ghi ngày).
+function pendingNote(app) {
+  const list = pendingComments(app.state).filter((c) => !c.from ||
+    (c.from.slice(0, 7) <= app.month && app.month <= (c.to || c.from).slice(0, 7)));
+  if (!list.length) return null;
+  return h('div', { class: 'note' }, h('strong', null, `${list.length} ghi chú chờ xếp lại: `),
+    list.slice(0, 3).map(commentText).join(' · '), list.length > 3 ? ' …' : '', ' ', h('a', { href: '#ghichu' }, 'Xem'));
+}
+
 export function scheduleView(app) {
   const m = peekMonth(app.state, app.month);
   const problems = problemsOf(app.state, m);
@@ -250,6 +260,7 @@ export function scheduleView(app) {
   return [
     toolbar(app, m, problems),
     m.reviewNote && h('p', { class: 'note' }, 'Lãnh đạo yêu cầu sửa: ' + m.reviewNote),
+    pendingNote(app),
     !done && h('p', { class: 'note' }, app.canEdit()
       ? ['Chưa xếp tháng này. Nhập cọc 1 BV, tuần trực can thiệp và lịch công tác ở ',
         h('a', { href: '#dauvao' }, 'Đầu vào tháng'), ', rồi bấm Xếp lịch.']

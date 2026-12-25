@@ -150,6 +150,15 @@ dt { color: var(--muted); } dd { margin: 0; font-weight: 600; }
 .stack i { display: block; }
 i.wk { background: #9bb8d6; } i.sa { background: #2f6db5; } i.su { background: #c0453b; }
 
+.pill { margin: 0 0 0 6px; font-size: 11px; }
+.flag { margin-left: 6px; padding: 0 6px; border-radius: 99px; background: var(--warn-bg); color: var(--warn); font-size: 11px; font-weight: 600; }
+.comment-form > .field { margin-bottom: 10px; max-width: 640px; }
+.comments { list-style: none; margin: 0; padding: 0; }
+.comment { border-top: 1px solid var(--line); padding: 10px 0; }
+.comment p { margin: 0 0 4px; white-space: pre-wrap; }
+.comment.done { opacity: .7; }
+.reply { padding-left: 10px; border-left: 3px solid var(--accent); }
+
 .toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); padding: 10px 16px; border-radius: 8px; background: var(--text); color: var(--bg); z-index: 20; }
 .toast.bad { background: var(--error); color: var(--surface); }
 .print-only { display: none; }

@@ -2,6 +2,7 @@
 import { splitNames, COLS } from '../core/index.js';
 import { h, short, weekdayName, weekdayNo, COL_LABEL, LEAVE_TYPES } from './dom.js';
 import { leavesOn } from './month.js';
+import { commentsOn, commentText } from './notes.js';
 
 const SHORT = { bv: 'BV', c1: 'C1', c2: 'C2', hm: 'HM', tee: 'SA' };
 const SHIFT = { D: 'Ngày', N: 'Đêm' };
@@ -33,7 +34,8 @@ export function calendar(app, m) {
       return h('button', { class: cls, onClick: () => { app.ui.day = date; app.render(); },
         'aria-label': `Xem lịch ${weekdayName(date)} ${short(date)}` },
       h('span', { class: 'date' }, h('strong', null, Number(date.slice(8))),
-        h('span', { class: 'mobile-only' }, ' ' + weekdayName(date))),
+        h('span', { class: 'mobile-only' }, ' ' + weekdayName(date)),
+        commentsOn(app.state, date).length > 0 && h('span', { class: 'flag', title: commentsOn(app.state, date).map(commentText).join('\n') }, 'ghi chú')),
       slots.map((s) => h('span', { class: 'shift' }, s.shift && h('em', null, SHIFT[s.shift]), lines(s, focus))));
     }));
 }
@@ -48,6 +50,8 @@ export function dayPanel(app, m) {
       h('button', { 'aria-label': 'Đóng', onClick: () => { app.ui.day = null; app.render(); } }, '×')),
     slots.map((s) => [s.shift && h('h3', null, SHIFT[s.shift]),
       h('dl', null, COLS.map((c) => [h('dt', null, COL_LABEL[c]), h('dd', null, s[c] || '–')]))]),
+    commentsOn(app.state, date).length > 0 && [h('h3', null, 'Ghi chú chờ xử lý'),
+      h('ul', null, commentsOn(app.state, date).map((c) => h('li', null, commentText(c))))],
     h('h3', null, 'Đang bận'),
     away.length ? h('ul', null, away.map((l) => h('li', null, `${l.name}: ${LEAVE_TYPES[l.type] ?? l.type}${l.note ? ', ' + l.note : ''}`)))
       : h('p', { class: 'muted' }, 'Không ai báo công tác hay nghỉ.'));

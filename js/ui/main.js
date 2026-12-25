@@ -5,12 +5,14 @@ import { inputsView } from './inputs.js';
 import { doctorsView } from './doctors.js';
 import { summaryView } from './summary.js';
 import { busyView } from './busy.js';
+import { notesView, pendingComments } from './notes.js';
 
 const root = document.getElementById('app');
 const store = createStore();
 const VIEWS = {
   lich: ['Lịch trực', scheduleView],
   ban: ['Ai đang bận', busyView],
+  ghichu: ['Ghi chú', notesView],
   tonghop: ['Thống kê buổi trực', summaryView],
   dauvao: ['Đầu vào tháng', inputsView, 'edit'],
   bacsy: ['Bác sỹ & vòng tua', doctorsView, 'edit'],
@@ -100,7 +102,8 @@ function render() {
     h('header', { class: 'top' },
       h('strong', { class: 'brand' }, 'Lịch trực TT Tim mạch'),
       h('nav', null, visible().map(([id, [label]]) =>
-        h('a', { href: '#' + id, 'aria-current': id === view ? 'page' : null }, label))),
+        h('a', { href: '#' + id, 'aria-current': id === view ? 'page' : null }, label,
+          id === 'ghichu' && pendingComments(app.state).length > 0 && h('span', { class: 'count warn pill' }, pendingComments(app.state).length)))),
       h('span', { class: 'account' },
         h('span', { class: 'muted' }, store.mode === 'google' ? user?.email ?? '' : 'Lưu trong trình duyệt này'),
         !store.readonly && h('button', { class: 'link', onClick: () => fileInput.click() }, 'Nạp dữ liệu'),
@@ -113,7 +116,7 @@ function render() {
           await store.signOut(); app.state = null; render();
         } }, 'Đăng xuất'),
         fileInput)),
-    view !== 'bacsy' && h('div', { class: 'monthbar' },
+    view !== 'bacsy' && view !== 'ghichu' && h('div', { class: 'monthbar' },
       h('button', { 'aria-label': 'Tháng trước', onClick: () => goMonth(-1) }, '‹'),
       h('h1', null, monthLabel(app.month)),
       h('button', { 'aria-label': 'Tháng sau', onClick: () => goMonth(1) }, '›')),
