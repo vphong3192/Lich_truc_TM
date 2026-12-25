@@ -16,7 +16,7 @@ Settings > Pages > Source: *Deploy from a branch* > chọn nhánh và thư mục
 3. *OAuth consent screen*: loại *External*, để ở chế độ *Testing*, thêm hai Gmail được xem vào *Test users*.
 4. *Credentials > Create credentials > OAuth client ID*, loại *Web application*; thêm địa chỉ GitHub Pages
    (dạng `https://<tài-khoản>.github.io`) vào *Authorized JavaScript origins*.
-5. Điền Client ID và mã Sheet (đoạn giữa `/d/` và `/edit` trong địa chỉ Sheet) vào `js/data/config.js`.
+5. Điền Client ID vào `js/data/config.js` (mã Sheet đã điền sẵn).
 6. Trong Google Sheet, bấm *Share* và thêm Gmail của người cần xem.
 
 Ai không được chia sẻ Sheet thì đăng nhập cũng không thấy gì. Ứng dụng chỉ xin quyền đọc.
