@@ -8,7 +8,15 @@ và chỉ ghi thêm vào tab `Ghi chú`.
 - Dữ liệu đang giữ: `/mnt/project-files/lich-truc/state.json` (có tên thật, không đưa vào repo).
 - Mã Google Sheet: `js/data/config.js` và bộ nhớ project.
 
-**Việc đầu tiên của mỗi luồng:** đọc tab `Ghi chú`, liệt kê các dòng "chờ xử lý" cho người dùng.
+**Việc đầu tiên của mỗi luồng:** đọc `/mnt/project-files/lich-truc/rule.md` (bộ quy tắc đang áp dụng, khác
+với mã thì theo file), rồi `ban-giao.md` cùng thư mục (phần còn phải bù), rồi tab `Ghi chú`, liệt kê các dòng
+"chờ xử lý" cho người dùng. Chốt xong một tháng thì thêm mục của tháng đó vào đầu `ban-giao.md`.
+Bộ xếp lịch tự cân thứ Bảy và Chủ nhật/lễ cộng dồn cả năm; sau khi xếp, đối chiếu từng dòng "còn phải bù".
+
+Trực Tết bốc thăm: nhập kết quả vào `"fixed": [{"date": "2027-02-06", "shift": "D", "col": "c1", "name": "..."}]`,
+thêm các ngày Tết vào ngày lễ trong tab `Cấu hình`. Công cụ giữ nguyên các ô đó, không tính vào lượt vòng tròn.
+
+Người được miễn cắt tua dù trực can thiệp: `"noCuts": [{"name": "...", "reason": "..."}]` trong `dau-vao.json`.
 
 ## 1. Hỏi người dùng (nếu chưa có)
 - Lịch cọc 1 BV của bệnh viện cho tháng đó (ngày, người).
@@ -44,6 +52,11 @@ Sửa theo ý họ: đổi `dau-vao.json` rồi chạy lại, hoặc đổi tay 
 `ra/tabs.json` có nội dung các tab cần ghi. Thêm tab `Lịch <tháng>` nếu chưa có (addSheet), rồi ghi từng tab
 (update_values từ ô A1; nếu tab cũ dài hơn thì xoá phần dư). Trạng thái "dự thảo" để lãnh đạo xem;
 khi duyệt đổi ô Trạng thái trong tab `Tháng` thành "đã chốt". Cuối cùng chép `ra/state.json` đè lên bản đang giữ.
+
+## Sửa tay trên app
+Anh và BS Thắng đổi được từng ô trên app; mỗi lần đổi ghi vào tab `Sửa tay`. Vì vậy trước khi ghi bất cứ gì vào
+Sheet: đọc lại tab lịch tháng và `Sửa tay`, đưa vào `sua-tu-sheet.json`. Không chạy `xep-lich.mjs` lại cho tháng đã
+có sửa tay nếu người dùng chưa đồng ý bỏ các chỗ sửa; dùng `xep-lai.mjs`.
 
 ## Hạn nộp công văn
 Ngày 15 của tháng trước tháng trực, là quy tắc mềm vì có việc gấp. Công văn nộp sau hạn: liệt kê và hỏi người dùng

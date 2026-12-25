@@ -5,7 +5,7 @@ import { daysInMonth } from '../core/dates.js';
 
 export const TAB = {
   doctors: 'Bác sĩ', queues: 'Vòng tua', settings: 'Cấu hình', months: 'Tháng',
-  leaves: 'Công tác - nghỉ', debts: 'Sổ bù', comments: 'Ghi chú', cuts: 'Cắt tua', month: (m) => `Lịch ${m}`, summary: (y) => `Tổng hợp ${y}`,
+  leaves: 'Công tác - nghỉ', debts: 'Sổ bù', comments: 'Ghi chú', cuts: 'Cắt tua', edits: 'Sửa tay', month: (m) => `Lịch ${m}`, summary: (y) => `Tổng hợp ${y}`,
 };
 const STATUS = { draft: 'dự thảo', review: 'chờ duyệt', approved: 'đã duyệt', final: 'đã chốt' };
 const LEAVE = {
@@ -17,6 +17,7 @@ const SETTING_ROWS = [
   ['holidays', 'Ngày lễ (yyyy-mm-dd, cách nhau dấu phẩy)'], ['minGapDays', 'Số ngày tối thiểu giữa hai buổi'],
   ['maxConsecWeekends', 'Tối đa cuối tuần liên tiếp'], ['weekendSpread', 'Chênh lệch cuối tuần cho phép'],
   ['leaveDeadlineDay', 'Hạn nộp công văn (ngày của tháng trước)'], ['sitePairs', 'Cặp đổi cơ sở hàng tháng (A=B; C=D)'],
+  ['nhipTeam', 'Nhóm cấp cứu nhịp (cách nhau dấu phẩy)'],
 ];
 const LICH_HEADER = ['Ngày', 'Buổi', 'Lễ', 'Cọc 1 BV', 'Cọc 1', 'Cọc 2', 'Hoàng Mai', 'SA thực quản',
   'Can thiệp', 'Cấp cứu nhịp', 'Dự kiến cọc 1', 'Dự kiến cọc 2', 'Dự kiến Hoàng Mai', 'Ghi chú'];
@@ -41,11 +42,22 @@ export function isoDate(v) {
   return m ? `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : s;
 }
 
+export const EDIT_HEADER = ['Thời gian', 'Người sửa', 'Tháng', 'Ngày', 'Buổi', 'Vị trí', 'Bác sĩ cũ', 'Bác sĩ mới',
+  'Lý do', 'Cảnh báo lúc sửa'];
+export const editRow = (month, e) => [e.at, e.by || '', month, e.date, SHIFT[e.shift] || '', COL_LABEL[e.col],
+  e.from || '', e.to || '', e.reason || '', e.warnings || ''];
+
+export const noteText = (notes) => Object.entries(notes || {}).map(([c, t]) => `${COL_LABEL[c]}: ${t}`).join(' | ');
+
+// Vị trí cột (từ 0) của một ô trong tab lịch tháng.
+export const cellColumn = (col) => 3 + LICH_COLS.indexOf(col);
+export const NOTE_COLUMN = LICH_HEADER.length - 1;
+
 export function monthTable(m) {
   return [LICH_HEADER, ...m.slots.map((s) => [
     s.date, SHIFT[s.shift] || '', s.holiday ? 'x' : '', ...LICH_COLS.map((c) => s[c] || ''),
     s.planned?.c1 || '', s.planned?.c2 || '', s.planned?.hm || '',
-    Object.entries(s.notes || {}).map(([c, t]) => `${COL_LABEL[c]}: ${t}`).join(' | '),
+    noteText(s.notes),
   ])];
 }
 
@@ -61,6 +73,7 @@ export function stateToTables(state) {
     ...Array.from({ length: len }, (_, i) => [i + 1, ...QUEUES.map((q) => state.queues[q]?.[i] || '')])];
   tables[TAB.settings] = [['Quy định', 'Giá trị'], ...SETTING_ROWS.map(([key, label]) => [label,
     key === 'holidays' ? settings.holidays.join(', ')
+      : key === 'nhipTeam' ? (settings.nhipTeam || []).join(', ')
       : key === 'sitePairs' ? settings.sitePairs.map((p) => p.join('=')).join('; ') : settings[key]])];
   tables[TAB.months] = [['Tháng', 'Trạng thái', 'Dừng cọc 1', 'Dừng cọc 2', 'Dừng Hoàng Mai',
     'Người 1/2 bỏ lượt kế', 'Vòng cọc 1', 'Vòng cọc 2', 'Vòng Hoàng Mai', 'Vòng SA thực quản', 'Nhận xét'],
@@ -81,6 +94,7 @@ export function stateToTables(state) {
       .map((d) => [d.month, d.name, d.queue || '', d.count, d.reason || ''])];
   tables[TAB.cuts] = [['Tháng', 'Ngày', 'Vòng', 'Bác sĩ', 'Lý do'],
     ...months.flatMap((m) => (m.cuts || []).map((c) => [m.month, c.date || '', COL_LABEL[c.queue] || '', c.name, c.reason || '']))];
+  tables[TAB.edits] = [EDIT_HEADER, ...months.flatMap((m) => (m.edits || []).map((e) => editRow(m.month, e)))];
   tables[TAB.comments] = [COMMENT_HEADER, ...(state.comments || []).map(commentRow)];
   for (const m of months) if (m.slots.length) tables[TAB.month(m.month)] = monthTable(m);
   for (const year of new Set(months.map((m) => m.month.slice(0, 4)))) {
@@ -121,6 +135,7 @@ export function tablesToState(tables) {
     const v = byLabel[label];
     if (v === undefined) continue;
     if (key === 'holidays') state.settings.holidays = list(typeof v === 'number' ? isoDate(v) : v).map(isoDate);
+    else if (key === 'nhipTeam') state.settings.nhipTeam = list(v);
     else if (key === 'sitePairs') state.settings.sitePairs = str(v).split(';').map((p) => p.split('=').map(str)).filter((p) => p[0] && p[1]);
     else state.settings[key] = num(v, DEFAULT_SETTINGS[key]);
   }
@@ -134,6 +149,12 @@ export function tablesToState(tables) {
   }));
   const cuts = body(tables, TAB.cuts).map((r) => ({
     month: str(r[0]).slice(0, 7), date: isoDate(r[1] || ''), queue: label[str(r[2])] || '', name: str(r[3]), reason: str(r[4]),
+  }));
+  const colOf = (v) => label[str(v)] || '';
+  const edits = body(tables, TAB.edits).map((r) => ({
+    month: str(r[2]).slice(0, 7), at: str(r[0]), by: str(r[1]), date: isoDate(r[3]),
+    shift: str(r[4]) === 'ngày' ? 'D' : str(r[4]) === 'đêm' ? 'N' : '', col: colOf(r[5]),
+    from: str(r[6]), to: str(r[7]), reason: str(r[8]), warnings: str(r[9]),
   }));
   for (const r of body(tables, TAB.months)) {
     const month = str(r[0]).slice(0, 7);
@@ -166,6 +187,7 @@ export function tablesToState(tables) {
       },
       slots, cuts: cuts.filter((c) => c.month === month).map(({ month: _, ...c }) => c),
       debts: debts.filter((d) => d.month === month),
+      edits: edits.filter((e) => e.month === month).map(({ month: _, ...e }) => e),
     };
   }
   state.debts = debts.filter((d) => !state.months[d.month]);

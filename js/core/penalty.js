@@ -56,17 +56,29 @@ export function findIssues(ctx, month) {
   return issues;
 }
 
-// Số buổi cuối tuần/lễ của từng người trong mỗi vòng tua.
+// Số buổi thứ Bảy và Chủ nhật/lễ của từng người trong mỗi vòng tua: {col: Map(tên -> [t7, cn])}.
+// owe: số buổi cuối tuần người đó còn thiếu so với mức chung các tháng trước (được nhận bù).
 export function weekendCounts(ctx, month) {
   const out = {};
   for (const col of WARD) {
-    const eligible = month.queues[col].filter((n) => (ctx.doctors.get(n)?.rate ?? 1) === 1
-      && month.slots.some((s) => s[col] === n));
-    const counts = new Map(eligible.map((n) => [n, 0]));
-    for (const s of month.slots) if (isWeekend(s) && counts.has(s[col])) counts.set(s[col], counts.get(s[col]) + 1);
+    const counts = new Map();
+    const eligible = new Set(month.queues[col].filter((n) => (ctx.doctors.get(n)?.rate ?? 1) === 1));
+    for (const s of month.slots) {
+      const name = s[col];
+      if (!eligible.has(name)) continue;
+      if (!counts.has(name)) counts.set(name, [0, 0]);
+      if (isWeekend(s)) counts.get(name)[weekday(s.date) === 6 && !s.holiday ? 0 : 1]++;
+    }
     out[col] = counts;
   }
   return out;
+}
+
+export function weekendOwed(ctx, counts) {
+  const done = (name) => (ctx.ytd.get(name)?.sat || 0) + (ctx.ytd.get(name)?.sun || 0);
+  const names = [...counts.keys()].filter((n) => !ctx.cutLong.has(n));
+  const mean = names.reduce((sum, n) => sum + done(n), 0) / (names.length || 1);
+  return new Map([...counts.keys()].map((n) => [n, ctx.cutLong.has(n) ? 0 : Math.max(0, Math.floor(mean - done(n)))]));
 }
 
 export function score(ctx, month) {
@@ -74,13 +86,19 @@ export function score(ctx, month) {
   for (const i of findIssues(ctx, month)) by[i.code] = (by[i.code] || 0) + i.weight;
   let spread = 0, fair = 0;
   for (const counts of Object.values(weekendCounts(ctx, month))) {
-    const v = [...counts.values()];
-    if (!v.length) continue;
-    const min = Math.min(...v);
-    for (const [name, c] of counts) {
-      spread += 20 * Math.max(0, c - min - ctx.settings.weekendSpread);
-      fair += 3 * c * c; // dồn nhiều buổi vào một người thì đắt hơn
-      fair += 0.05 * c * (ctx.ytdWeekend.get(name) || 0); // ai đã trực cuối tuần nhiều thì nhường
+    if (!counts.size) continue;
+    const owed = weekendOwed(ctx, counts);
+    const net = [...counts].map(([n, [sat, sun]]) => sat + sun - owed.get(n));
+    const min = Math.min(...net);
+    for (const v of net) spread += 20 * Math.max(0, v - min - ctx.settings.weekendSpread);
+    const usual = Math.floor([...counts.values()].reduce((sum, [sat, sun]) => sum + sat + sun, 0) / counts.size);
+    for (const [name, [sat, sun]] of counts) {
+      const done = ctx.ytd.get(name);
+      fair += 3 * (sat + sun) ** 2; // dồn nhiều buổi vào một người thì đắt hơn
+      // Còn thiếu từ tháng trước thì tháng này trực nhiều hơn mức thường đúng số đó.
+      if (owed.get(name)) fair += 10 * Math.max(0, usual + owed.get(name) - sat - sun);
+      // Bù trừ sang tháng sau: cộng dồn cả năm riêng T7 và CN/lễ, ai đang thiếu loại nào được nhận loại đó.
+      fair += 2 * sat * (sat + 2 * (done?.sat || 0)) + 2 * sun * (sun + 2 * (done?.sun || 0));
     }
   }
   by.spread = spread;
