@@ -5,7 +5,7 @@ import { daysInMonth } from '../core/dates.js';
 
 export const TAB = {
   doctors: 'Bác sĩ', queues: 'Vòng tua', settings: 'Cấu hình', months: 'Tháng',
-  leaves: 'Công tác - nghỉ', debts: 'Sổ bù', comments: 'Ghi chú', month: (m) => `Lịch ${m}`, summary: (y) => `Tổng hợp ${y}`,
+  leaves: 'Công tác - nghỉ', debts: 'Sổ bù', comments: 'Ghi chú', cuts: 'Cắt tua', month: (m) => `Lịch ${m}`, summary: (y) => `Tổng hợp ${y}`,
 };
 const STATUS = { draft: 'dự thảo', review: 'chờ duyệt', approved: 'đã duyệt', final: 'đã chốt' };
 const LEAVE = {
@@ -73,12 +73,14 @@ export function stateToTables(state) {
     const key = [l.name, l.from, l.to, l.type].join('|');
     return !seen.has(key) && seen.add(key);
   });
-  tables[TAB.leaves] = [['Tên', 'Từ ngày', 'Đến ngày', 'Loại', 'Ngày nộp', 'Ghi chú'],
+  tables[TAB.leaves] = [['Tên', 'Từ ngày', 'Đến ngày', 'Loại', 'Ngày nộp', 'Ghi chú', 'Việc gấp (vẫn hoãn)'],
     ...leaves.sort((a, b) => a.from.localeCompare(b.from))
-      .map((l) => [l.name, l.from, l.to || l.from, LEAVE[l.type] || l.type, l.submitted || '', l.note || ''])];
+      .map((l) => [l.name, l.from, l.to || l.from, LEAVE[l.type] || l.type, l.submitted || '', l.note || '', l.urgent ? 'x' : ''])];
   tables[TAB.debts] = [['Tháng', 'Tên', 'Vòng', 'Số buổi (+ còn nợ, - đã trực thay)', 'Lý do'],
     ...[...months.flatMap((m) => m.debts || []), ...(state.debts || [])]
       .map((d) => [d.month, d.name, d.queue || '', d.count, d.reason || ''])];
+  tables[TAB.cuts] = [['Tháng', 'Ngày', 'Vòng', 'Bác sĩ', 'Lý do'],
+    ...months.flatMap((m) => (m.cuts || []).map((c) => [m.month, c.date || '', COL_LABEL[c.queue] || '', c.name, c.reason || '']))];
   tables[TAB.comments] = [COMMENT_HEADER, ...(state.comments || []).map(commentRow)];
   for (const m of months) if (m.slots.length) tables[TAB.month(m.month)] = monthTable(m);
   for (const year of new Set(months.map((m) => m.month.slice(0, 4)))) {
@@ -125,10 +127,13 @@ export function tablesToState(tables) {
   const status = invert(STATUS), leaveType = invert(LEAVE), label = invert(COL_LABEL);
   const leaves = body(tables, TAB.leaves).map((r) => ({
     name: str(r[0]), from: isoDate(r[1]), to: isoDate(r[2] || r[1]), type: leaveType[str(r[3])] || 'khac',
-    submitted: isoDate(r[4] || ''), note: str(r[5]),
+    submitted: isoDate(r[4] || ''), note: str(r[5]), ...(str(r[6]) ? { urgent: true } : {}),
   }));
   const debts = body(tables, TAB.debts).map((r) => ({
     month: str(r[0]).slice(0, 7), name: str(r[1]), queue: str(r[2]), count: num(r[3], 0), reason: str(r[4]),
+  }));
+  const cuts = body(tables, TAB.cuts).map((r) => ({
+    month: str(r[0]).slice(0, 7), date: isoDate(r[1] || ''), queue: label[str(r[2])] || '', name: str(r[3]), reason: str(r[4]),
   }));
   for (const r of body(tables, TAB.months)) {
     const month = str(r[0]).slice(0, 7);
@@ -159,7 +164,8 @@ export function tablesToState(tables) {
         leaves: leaves.filter((l) => l.from <= last && l.to >= first),
         cuts: [],
       },
-      slots, cuts: [], debts: debts.filter((d) => d.month === month),
+      slots, cuts: cuts.filter((c) => c.month === month).map(({ month: _, ...c }) => c),
+      debts: debts.filter((d) => d.month === month),
     };
   }
   state.debts = debts.filter((d) => !state.months[d.month]);

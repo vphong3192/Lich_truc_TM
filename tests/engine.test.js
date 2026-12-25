@@ -120,3 +120,22 @@ test('ghi chú ghi ra Sheet và đọc lại nguyên vẹn', () => {
     to: '2027-01-06', text: '=nghỉ gấp', status: 'moi', reply: '' }];
   assert.deepEqual(tablesToState(stateToTables(state)).comments, state.comments);
 });
+
+test('cắt tua được giữ qua Google Sheet', () => {
+  const state = makeState();
+  state.months['2027-02'] = generate(state, '2027-02', { ...none(), cuts: [{ name: 'B2', reason: 'lý do thử' }] });
+  const cuts = state.months['2027-02'].cuts;
+  assert.equal(cuts.length, 1);
+  assert.deepEqual(tablesToState(stateToTables(state)).months['2027-02'].cuts, cuts);
+});
+
+test('công văn nộp sau hạn chỉ được hoãn khi là việc gấp đã đồng ý', () => {
+  const late = { name: 'A1', from: '2027-02-01', to: '2027-02-28', type: 'congtac', submitted: '2027-01-20' };
+  const free = generate(makeState(), '2027-02', { ...none(), leaves: [late] });
+  assert.ok(free.slots.some((s) => s.c1 === 'A1'));
+  const state = makeState();
+  state.months['2027-02'] = generate(state, '2027-02', { ...none(), leaves: [{ ...late, urgent: true }] });
+  assert.ok(state.months['2027-02'].slots.every((s) => s.c1 !== 'A1'));
+  const back = tablesToState(stateToTables(state)).months['2027-02'].inputs.leaves;
+  assert.equal(back[0].urgent, true);
+});
