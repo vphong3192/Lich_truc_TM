@@ -159,6 +159,11 @@ i.wk { background: #9bb8d6; } i.sa { background: #2f6db5; } i.su { background: #
 .comment.done { opacity: .7; }
 .reply { padding-left: 10px; border-left: 3px solid var(--accent); }
 
+.count.good { background: var(--sat); color: var(--ok); }
+td.over { color: var(--error); font-weight: 700; }
+.compare { width: auto; margin-bottom: 8px; }
+section h3 { margin-top: 14px; }
+
 .toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); padding: 10px 16px; border-radius: 8px; background: var(--text); color: var(--bg); z-index: 20; }
 .toast.bad { background: var(--error); color: var(--surface); }
 .print-only { display: none; }
@@ -182,6 +187,11 @@ i.wk { background: #9bb8d6; } i.sa { background: #2f6db5; } i.su { background: #
   .top, .monthbar, .toolbar, .problems, .drawer, .note, .ok, .toast, .calendar, .today-card { display: none !important; }
   .print-table { display: block; }
   .print-only { display: block; text-align: center; }
+  .legend i, .stack i { print-color-adjust: exact; }
+  main > section { border: 0; padding: 0; }
+  .plain th, .plain td { padding: 1px 4px; }
+  .table-wrap { overflow: visible; }
+  tr { break-inside: avoid; }
   main { padding: 0; }
   .table-wrap:has(.schedule) { max-height: none; overflow: visible; }
   .schedule thead th, .schedule tbody th { position: static; }

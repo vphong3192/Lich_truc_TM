@@ -6,7 +6,7 @@ export { COLS, WARD };
 export { COL_LABEL, LEAVE_LABEL, DEFAULT_SETTINGS, splitNames, leaveBlocks, deadlineFor } from './common.js';
 export { check } from './check.js';
 export { tally } from './tally.js';
-export { ledger, fillWeekly } from './generate.js';
+export { ledger, fillWeekly, adjust } from './generate.js';
 
 export const buildSlots = (month, holidays) => emptySlots(month, holidays);
 

@@ -3,7 +3,7 @@ import { h, addMonths, monthLabel } from './dom.js';
 import { scheduleView } from './schedule.js';
 import { inputsView } from './inputs.js';
 import { doctorsView } from './doctors.js';
-import { summaryView } from './summary.js';
+import { summaryView } from './stats.js';
 import { busyView } from './busy.js';
 import { notesView, pendingComments } from './notes.js';
 
@@ -13,7 +13,7 @@ const VIEWS = {
   lich: ['Lịch trực', scheduleView],
   ban: ['Ai đang bận', busyView],
   ghichu: ['Ghi chú', notesView],
-  tonghop: ['Thống kê buổi trực', summaryView],
+  tonghop: ['Thống kê & công bằng', summaryView],
   dauvao: ['Đầu vào tháng', inputsView, 'edit'],
   bacsy: ['Bác sỹ & vòng tua', doctorsView, 'edit'],
 };
@@ -141,7 +141,7 @@ function goMonth(n) {
   render();
 }
 
-window.addEventListener('hashchange', () => { app.ui.cell = null; app.ui.day = null; render(); });
+window.addEventListener('hashchange', () => { app.ui.cell = app.ui.day = app.ui.who = null; render(); });
 window.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && (app.ui.cell || app.ui.day)) { app.ui.cell = app.ui.day = null; render(); }
 });

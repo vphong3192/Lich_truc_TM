@@ -5,7 +5,7 @@ import { daysInMonth } from '../core/dates.js';
 
 export const TAB = {
   doctors: 'Bác sĩ', queues: 'Vòng tua', settings: 'Cấu hình', months: 'Tháng',
-  leaves: 'Công tác - nghỉ', debts: 'Sổ bù', month: (m) => `Lịch ${m}`, summary: (y) => `Tổng hợp ${y}`,
+  leaves: 'Công tác - nghỉ', debts: 'Sổ bù', comments: 'Ghi chú', month: (m) => `Lịch ${m}`, summary: (y) => `Tổng hợp ${y}`,
 };
 const STATUS = { draft: 'dự thảo', review: 'chờ duyệt', approved: 'đã duyệt', final: 'đã chốt' };
 const LEAVE = {
@@ -21,6 +21,12 @@ const SETTING_ROWS = [
 const LICH_HEADER = ['Ngày', 'Buổi', 'Lễ', 'Cọc 1 BV', 'Cọc 1', 'Cọc 2', 'Hoàng Mai', 'SA thực quản',
   'Can thiệp', 'Cấp cứu nhịp', 'Dự kiến cọc 1', 'Dự kiến cọc 2', 'Dự kiến Hoàng Mai', 'Ghi chú'];
 const LICH_COLS = ['bv', 'c1', 'c2', 'hm', 'tee', 'canthiep', 'nhip'];
+
+export const COMMENT_HEADER = ['Mã', 'Thời gian', 'Người ghi', 'Bác sĩ', 'Từ ngày', 'Đến ngày', 'Nội dung',
+  'Trạng thái', 'Kết quả xử lý'];
+const COMMENT_STATUS = { moi: 'chờ xử lý', daxep: 'đã xử lý' };
+export const commentRow = (n) => [n.id, n.at, n.author || '', n.name || '', n.from || '', n.to || '', n.text,
+  COMMENT_STATUS[n.status] || COMMENT_STATUS.moi, n.reply || ''];
 
 const invert = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [v, k]));
 const str = (v) => (v === undefined || v === null ? '' : String(v).trim().normalize('NFC'));
@@ -73,6 +79,7 @@ export function stateToTables(state) {
   tables[TAB.debts] = [['Tháng', 'Tên', 'Vòng', 'Số buổi (+ còn nợ, - đã trực thay)', 'Lý do'],
     ...[...months.flatMap((m) => m.debts || []), ...(state.debts || [])]
       .map((d) => [d.month, d.name, d.queue || '', d.count, d.reason || ''])];
+  tables[TAB.comments] = [COMMENT_HEADER, ...(state.comments || []).map(commentRow)];
   for (const m of months) if (m.slots.length) tables[TAB.month(m.month)] = monthTable(m);
   for (const year of new Set(months.map((m) => m.month.slice(0, 4)))) {
     tables[TAB.summary(year)] = [['Tên', 'Tổng buổi', 'Thứ Bảy', 'CN, lễ', 'Cọc 1 BV'],
@@ -156,5 +163,10 @@ export function tablesToState(tables) {
     };
   }
   state.debts = debts.filter((d) => !state.months[d.month]);
+  state.comments = body(tables, TAB.comments).map((r) => ({
+    id: str(r[0]), at: str(r[1]), author: str(r[2]), name: str(r[3]), from: isoDate(r[4] || ''),
+    to: isoDate(r[5] || ''), text: str(r[6]), status: str(r[7]) === COMMENT_STATUS.daxep ? 'daxep' : 'moi',
+    reply: str(r[8]),
+  }));
   return state;
 }

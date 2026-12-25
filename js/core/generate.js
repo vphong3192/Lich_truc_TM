@@ -91,8 +91,9 @@ function alignHospital(ctx, m, locked) {
 }
 
 // Chuyển người đang vắng sang buổi khác; hết chỗ đổi thì người khác trực thay và ghi sổ bù.
-function moveAbsent(ctx, m, col, locked) {
+function moveAbsent(ctx, m, col, locked, frozen = new Set()) {
   for (const slot of m.slots) {
+    if (frozen.has(slot.id)) continue;
     const name = slot[col];
     const leave = name && blockedLeave(m, ctx.settings, name, slot.date);
     if (!leave) continue;
@@ -100,7 +101,7 @@ function moveAbsent(ctx, m, col, locked) {
     let best = null;
     for (const other of m.slots) {
       const o = other[col];
-      if (!o || o === name || (col === 'c1' && locked.has(other.id))) continue;
+      if (!o || o === name || frozen.has(other.id) || (col === 'c1' && locked.has(other.id))) continue;
       if (blockedLeave(m, ctx.settings, name, other.date) || blockedLeave(m, ctx.settings, o, slot.date)) continue;
       const trial = cloneMonth(m);
       const a = trial.slots.find((s) => s.id === slot.id), b = trial.slots.find((s) => s.id === other.id);
@@ -181,6 +182,44 @@ function balance(ctx, m, locked) {
     if (!best) break;
     swap(best.a, best.b, best.col, `để ${REASONS[best.why] || 'cân bằng'}`);
   }
+}
+
+// Đổi trong một tháng đã xếp khi có người vắng đột xuất: chỉ động vào các buổi từ ngày `from`.
+export function adjust(state, month, absences, from) {
+  const m = cloneMonth(state.months[month]);
+  const ctx = contextFor(state, month);
+  const frozen = new Set(m.slots.filter((s) => s.date < from).map((s) => s.id));
+  const locked = new Set(m.slots.filter((s) => s.bv && s.bv === s.c1).map((s) => s.id));
+  const before = cloneMonth(m).slots;
+  // Loại 'khac' luôn chặn, không xét hạn nộp công văn.
+  const added = absences.map((a) => ({ type: 'khac', ...a, to: a.to || a.from, submitted: '' }));
+  m.inputs.leaves.push(...added.map((a) => ({ ...a, type: a.type === 'viecrieng' ? 'khac' : a.type })));
+  for (const col of WARD) moveAbsent(ctx, m, col, locked, frozen);
+
+  const attention = [];
+  for (const slot of m.slots) {
+    if (frozen.has(slot.id)) continue;
+    if (slot.tee && blockedLeave(m, ctx.settings, slot.tee, slot.date)) {
+      const load = (n) => m.slots.filter((s) => s.tee === n).length;
+      const sub = (m.queues.tee || [])
+        .filter((n) => !blockedLeave(m, ctx.settings, n, slot.date))
+        .sort((a, b) => load(a) - load(b))[0] || '';
+      note(slot, 'tee', `thay ${slot.tee} (bận)`);
+      slot.tee = sub;
+    }
+    for (const col of ['bv', 'canthiep', 'nhip']) {
+      for (const name of splitNames(slot[col])) {
+        if (blockedLeave(m, ctx.settings, name, slot.date)) attention.push({ date: slot.date, col, name });
+      }
+    }
+  }
+  const changes = [];
+  m.slots.forEach((slot, i) => {
+    for (const col of [...WARD, 'tee']) {
+      if (slot[col] !== before[i][col]) changes.push({ date: slot.date, shift: slot.shift, col, from: before[i][col], to: slot[col] });
+    }
+  });
+  return { month: m, changes, attention };
 }
 
 // Siêu âm thực quản: chia đều, ưu tiên người nghỉ lâu nhất.
