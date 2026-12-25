@@ -22,7 +22,7 @@ if (!/^\d{4}-\d{2}$/.test(month || '')) throw new Error('dau-vao.json cần "mon
 const known = new Set(state.doctors.map((d) => d.name));
 const unknown = [
   ...(inputs.bv || []).map((x) => x.name), ...(inputs.leaves || []).map((x) => x.name),
-  ...(inputs.cuts || []).map((x) => x.name), ...(inputs.weeks || []).flatMap((w) => w.names),
+  ...(inputs.cuts || []).map((x) => x.name), ...(inputs.noCuts || []).map((x) => x.name), ...(inputs.fixed || []).map((x) => x.name), ...(inputs.weeks || []).flatMap((w) => w.names),
 ].filter((n) => !known.has(n));
 if (unknown.length) throw new Error(`Tên không có trong danh sách bác sĩ: ${[...new Set(unknown)].join(', ')}`);
 

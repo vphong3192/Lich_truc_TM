@@ -75,6 +75,8 @@ function dossier(app, months, name, period) {
       list('Trực bù, trực thay', r.debts.map((d) => `${d.count > 0 ? 'Còn nợ' : 'Đã trực thay'} ${Math.abs(d.count)} buổi: ${d.reason}`), 'Không.'),
       list('Buổi đã đổi so với xoay tua', r.swaps.map((c) => `${when(c.slot)}, ${COL_LABEL[c.col]}: xoay tua là ${c.planned}, thực trực ${c.actual || 'trống'}. `
         + (c.reason ? `Lý do${c.noteSlot ? ` (ghi ở buổi ${short(c.noteSlot.date)})` : ''}: ${c.reason}` : 'Chưa ghi lý do.')), 'Không.'),
+      r.edits.length ? list('Lịch sử đổi tay', r.edits.map((e) => `${when(e)}, ${COL_LABEL[e.col]}: ${e.from || 'trống'} → ${e.to || 'trống'}. `
+        + `${e.reason || 'Chưa ghi lý do'}. Sửa ngày ${new Date(e.at).toLocaleDateString('vi-VN')}${e.by ? `, bởi ${e.by}` : ''}.`), '') : null,
       r.changes.length ? list('Ghi chú đổi trực khác', r.changes.map((c) => `${when(c.slot)}, ${COL_LABEL[c.col]} (${c.holder || 'trống'}): ${c.text}`), '') : null,
       r.weeks.length ? list('Tuần trực can thiệp, cấp cứu nhịp', r.weeks.map((w) => `${COL_LABEL[w.type]} ${span(w.from, w.to)}`), '') : null),
   ];

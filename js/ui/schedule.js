@@ -1,5 +1,5 @@
 import { generate, check, splitNames, COLS } from '../core/index.js';
-import { editor, openCell, marksOf, slotTitle, SHIFT } from './editor.js';
+import { editor, openCell, marksOf, monthProblems, slotTitle, SHIFT } from './editor.js';
 import { exportMonth } from '../data/excel.js';
 import { h, short, monthLabel, weekdayName, weekdayNo, select, field, COL_LABEL, QUEUES, STATUS } from './dom.js';
 import { peekMonth, ensureMonth, isGenerated } from './month.js';
@@ -7,7 +7,7 @@ import { calendar, dayPanel } from './calendar.js';
 import { pendingComments, commentText } from './notes.js';
 
 function problemsOf(state, m) {
-  return isGenerated(m) ? check(state, m) : [];
+  return isGenerated(m) ? monthProblems(state, m) : [];
 }
 
 function generateMonth(app) {

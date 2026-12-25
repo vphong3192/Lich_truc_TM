@@ -1,4 +1,4 @@
-import { addDays, daysInMonth, prevMonth, weekday } from './dates.js';
+import { addDays, dayDiff, daysInMonth, prevMonth, weekday } from './dates.js';
 
 export const WARD = ['c1', 'c2', 'hm']; // ba vòng tua trực thường
 export const COLS = ['bv', 'c1', 'c2', 'hm', 'tee', 'canthiep', 'nhip'];
@@ -14,7 +14,7 @@ const NEEDS_DEADLINE = ['congtac', 'dihoc'];
 
 export const DEFAULT_SETTINGS = {
   holidays: [], minGapDays: 3, maxConsecWeekends: 2, weekendSpread: 1,
-  leaveDeadlineDay: 15, sitePairs: [],
+  leaveDeadlineDay: 15, sitePairs: [], nhipTeam: [],
 };
 
 export const settingsOf = (state) => ({ ...DEFAULT_SETTINGS, ...(state.settings || {}) });
@@ -49,6 +49,14 @@ export function leaveBlocks(leave, month, settings) {
       && leave.submitted > deadlineFor(month, settings.leaveDeadlineDay)) return false;
   return true;
 }
+
+// Vắng từ 2 tuần trở lên thì cắt lượt, không bù (C7).
+export const LONG_LEAVE_DAYS = 14;
+export const isLongLeave = (l) => dayDiff(l.from, l.to || l.from) + 1 >= LONG_LEAVE_DAYS;
+
+// Buổi đã bốc thăm trực Tết: giữ nguyên, không tính lượt vòng tròn (C11).
+export const FIXED_NOTE = 'trực Tết bốc thăm';
+export const isFixed = (slot, col) => (slot.notes?.[col] || '').startsWith(FIXED_NOTE);
 
 export const leaveCovers = (l, date) => l.from <= date && date <= (l.to || l.from);
 

@@ -1,5 +1,6 @@
 import {
   WARD, LEAVE_LABEL, buildSlots, settingsOf, doctorMap, blockedLeave, isWeekend, splitNames, cloneMonth,
+  isLongLeave, isFixed, FIXED_NOTE,
 } from './common.js';
 import { dayDiff, prevMonth, vn } from './dates.js';
 import { score, total, findIssues } from './penalty.js';
@@ -13,10 +14,13 @@ const REASONS = {
 
 export function contextFor(state, month) {
   const prev = state.months?.[prevMonth(month)];
-  const ytdWeekend = new Map(tally(state, month.slice(0, 4), month).map((r) => [r.name, r.sat + r.sunHol]));
+  const ytd = new Map(tally(state, month.slice(0, 4), month).map((r) => [r.name, { sat: r.sat, sun: r.sunHol }]));
   return {
     settings: settingsOf(state), doctors: doctorMap(state),
-    prevSlots: prev ? prev.slots.slice(-12) : [], ytdWeekend,
+    prevSlots: prev ? prev.slots.slice(-12) : [], ytd,
+    // Ai từng được cắt vì vắng dài thì không tính là còn thiếu buổi.
+    cutLong: new Set(Object.values(state.months || {}).filter((m) => m.month < month)
+      .flatMap((m) => m.cuts || []).filter((c) => String(c.reason).startsWith('vắng dài')).map((c) => c.name)),
   };
 }
 
@@ -30,6 +34,7 @@ function rotate(ctx, m, col, cuts) {
   const half = m.halfEnd;
   let last = m.start[col] || '';
   for (const slot of m.slots) {
+    if (isFixed(slot, col)) continue;
     for (let tries = 0; tries < queue.length * 3; tries++) {
       i = (i + 1) % queue.length;
       const name = queue[i];
@@ -39,6 +44,12 @@ function rotate(ctx, m, col, cuts) {
       if (cut) {
         cut.used = true;
         m.cuts.push({ name, queue: col, date: slot.date, reason: cut.reason });
+        continue;
+      }
+      const away = blockedLeave(m, ctx.settings, name, slot.date);
+      if (away && isLongLeave(away)) {
+        const reason = `vắng dài (${LEAVE_LABEL[away.type] || 'bận'} ${vn(away.from)}-${vn(away.to)}), không bù`;
+        m.cuts.push({ name, queue: col, date: slot.date, reason });
         continue;
       }
       if ((doc?.rate ?? 1) < 1) {
@@ -70,8 +81,9 @@ function alignHospital(ctx, m, locked) {
     slot.bv = item.name;
     if (!m.queues.c1.includes(item.name) || blockedLeave(m, ctx.settings, item.name, slot.date)) continue;
     if (slot.c1 !== item.name) {
+      if (isFixed(slot, 'c1')) continue;
       const options = m.slots
-        .filter((s) => s.c1 === item.name && !locked.has(s.id))
+        .filter((s) => s.c1 === item.name && !locked.has(s.id) && !isFixed(s, 'c1'))
         .filter((s) => !blockedLeave(m, ctx.settings, slot.c1, s.date))
         .sort((a, b) => Math.abs(dayDiff(slot.date, a.date)) - Math.abs(dayDiff(slot.date, b.date)));
       // Trùng ngày chỉ là quy tắc mềm: không còn lượt để đổi thì giữ nguyên, không trực thêm.
@@ -85,7 +97,7 @@ function alignHospital(ctx, m, locked) {
 // Chuyển người đang vắng sang buổi khác; hết chỗ đổi thì người khác trực thay và ghi sổ bù.
 function moveAbsent(ctx, m, col, locked, frozen = new Set()) {
   for (const slot of m.slots) {
-    if (frozen.has(slot.id)) continue;
+    if (frozen.has(slot.id) || isFixed(slot, col)) continue;
     const name = slot[col];
     const leave = name && blockedLeave(m, ctx.settings, name, slot.date);
     if (!leave) continue;
@@ -93,7 +105,8 @@ function moveAbsent(ctx, m, col, locked, frozen = new Set()) {
     let best = null;
     for (const other of m.slots) {
       const o = other[col];
-      if (!o || o === name || frozen.has(other.id) || (col === 'c1' && locked.has(other.id))) continue;
+      if (isLongLeave(leave)) break;
+      if (!o || o === name || frozen.has(other.id) || isFixed(other, col) || (col === 'c1' && locked.has(other.id))) continue;
       if (blockedLeave(m, ctx.settings, name, other.date) || blockedLeave(m, ctx.settings, o, slot.date)) continue;
       const trial = cloneMonth(m);
       const a = trial.slots.find((s) => s.id === slot.id), b = trial.slots.find((s) => s.id === other.id);
@@ -112,7 +125,8 @@ function moveAbsent(ctx, m, col, locked, frozen = new Set()) {
       .sort((a, b) => load(a) - load(b))[0];
     if (!sub) continue;
     slot[col] = sub;
-    note(slot, col, `trực thay ${name} (${reason})`);
+    note(slot, col, `trực thay ${name} (${reason}${isLongLeave(leave) ? ', vắng dài nên cắt, không bù' : ''})`);
+    if (isLongLeave(leave)) continue;
     m.debts.push({ name, queue: col, month: m.month, count: 1, reason });
     m.debts.push({ name: sub, queue: col, month: m.month, count: -1, reason: `trực thay ${name}` });
   }
@@ -126,7 +140,7 @@ function payDebts(ctx, m, owed, locked) {
       const load = (n) => m.slots.filter((s) => s[col] === n).length;
       let best = null;
       for (const slot of m.slots) {
-        if (!slot[col] || slot[col] === name || (col === 'c1' && locked.has(slot.id))) continue;
+        if (!slot[col] || slot[col] === name || isFixed(slot, col) || (col === 'c1' && locked.has(slot.id))) continue;
         if (blockedLeave(m, ctx.settings, name, slot.date)) continue;
         const trial = cloneMonth(m);
         trial.slots.find((s) => s.id === slot.id)[col] = name;
@@ -154,6 +168,7 @@ function balance(ctx, m, locked) {
           const a = m.slots[i], b = m.slots[j];
           if (!a[col] || !b[col] || a[col] === b[col]) continue;
           if (col === 'c1' && (locked.has(a.id) || locked.has(b.id))) continue;
+          if (isFixed(a, col) || isFixed(b, col)) continue;
           // Đổi giữa hai ngày thường không có lỗi thì điểm không đổi: bỏ qua cho nhanh.
           if (!isWeekend(a) && !isWeekend(b) && !flagged.has(a.id) && !flagged.has(b.id)) continue;
           [a[col], b[col]] = [b[col], a[col]];
@@ -189,16 +204,21 @@ export function adjust(state, month, absences, from) {
   for (const col of WARD) moveAbsent(ctx, m, col, locked, frozen);
 
   const attention = [];
-  for (const slot of m.slots) {
+  const tee = teePicker(ctx, m);
+  m.slots.forEach((slot, idx) => { if (frozen.has(slot.id)) tee.use(slot.tee, idx); });
+  for (const [idx, slot] of m.slots.entries()) {
     if (frozen.has(slot.id)) continue;
-    if (slot.tee && blockedLeave(m, ctx.settings, slot.tee, slot.date)) {
-      const load = (n) => m.slots.filter((s) => s.tee === n).length;
-      const sub = (m.queues.tee || [])
-        .filter((n) => !blockedLeave(m, ctx.settings, n, slot.date))
-        .sort((a, b) => load(a) - load(b))[0] || '';
-      note(slot, 'tee', `thay ${slot.tee} (bận)`);
-      slot.tee = sub;
+    // Đổi SA thực quản khi người cũ bận, hoặc người đó kiêm cọc 1/cọc 2 và vừa được chuyển buổi.
+    const old = before[idx];
+    const moved = [old.c1, old.c2].includes(slot.tee) && ![slot.c1, slot.c2].includes(slot.tee);
+    if (slot.tee && !isFixed(slot, 'tee') && (moved || !tee.free(slot.tee, slot))) {
+      const next = tee.pick(slot);
+      if (next !== slot.tee) {
+        note(slot, 'tee', `thay ${slot.tee} (${moved ? 'đã đổi buổi' : 'bận'})`);
+        slot.tee = next;
+      }
     }
+    tee.use(slot.tee, idx);
     for (const col of ['bv', 'canthiep', 'nhip']) {
       for (const name of splitNames(slot[col])) {
         if (blockedLeave(m, ctx.settings, name, slot.date)) attention.push({ date: slot.date, col, name });
@@ -214,19 +234,26 @@ export function adjust(state, month, absences, from) {
   return { month: m, changes, attention };
 }
 
-// Siêu âm thực quản: chia đều, ưu tiên người nghỉ lâu nhất.
-function fillTee(ctx, m) {
+// Siêu âm thực quản (M3): cọc 1 hoặc cọc 2 buổi đó làm được thì kiêm luôn, không ai làm được mới lấy
+// người khác trong danh sách. Người trực Hoàng Mai hôm đó không kiêm.
+function teePicker(ctx, m) {
   const queue = m.queues.tee || [];
   const count = new Map(queue.map((n) => [n, 0]));
   const last = new Map(queue.map((n) => [n, -99]));
+  const free = (n, slot) => count.has(n) && !blockedLeave(m, ctx.settings, n, slot.date)
+    && activeOn(ctx.doctors.get(n), slot.date) && !m.slots.some((s) => s.date === slot.date && s.hm === n);
+  const fewest = (list) => list.sort((a, b) => (count.get(a) - count.get(b)) || (last.get(a) - last.get(b)))[0];
+  const use = (n, idx) => { if (count.has(n)) { count.set(n, count.get(n) + 1); last.set(n, idx); } };
+  const pick = (slot) => fewest([slot.c1, slot.c2].filter((n) => free(n, slot)))
+    || fewest(queue.filter((n) => free(n, slot))) || '';
+  return { pick, use, free };
+}
+
+function fillTee(ctx, m) {
+  const tee = teePicker(ctx, m);
   m.slots.forEach((slot, idx) => {
-    const pick = queue
-      .filter((n) => !blockedLeave(m, ctx.settings, n, slot.date) && activeOn(ctx.doctors.get(n), slot.date))
-      .sort((a, b) => (count.get(a) - count.get(b)) || (last.get(a) - last.get(b)))[0];
-    if (!pick) return;
-    slot.tee = pick;
-    count.set(pick, count.get(pick) + 1);
-    last.set(pick, idx);
+    if (!isFixed(slot, 'tee')) slot.tee = tee.pick(slot);
+    tee.use(slot.tee, idx);
   });
 }
 
@@ -251,12 +278,27 @@ export function generate(state, month, inputs = {}, setup = {}) {
     cuts: [], debts: [], stops: {},
   };
   fillWeekly(m);
+  // inputs.fixed: kết quả bốc thăm Tết, khoá sẵn trước khi xếp phần còn lại.
+  for (const f of m.inputs.fixed || []) {
+    const slot = m.slots.find((x) => x.date === f.date && (x.shift || '') === (f.shift || ''));
+    if (!slot) continue;
+    slot[f.col] = f.name;
+    slot.notes[f.col] = FIXED_NOTE;
+    if (WARD.includes(f.col)) slot.planned[f.col] = f.name;
+  }
 
   const first = m.slots[0].date, end = m.slots[m.slots.length - 1].date;
   const cuts = [];
+  // inputs.noCuts: người được miễn cắt tua dù trực can thiệp (người mới vào vòng, hoặc xin không cắt).
+  const spared = new Map((m.inputs.noCuts || []).map((x) => [x.name, x.reason || '']));
   for (const w of m.inputs.weeks) {
     if (w.type !== 'canthiep') continue;
-    for (const name of w.names) cuts.push({ name, from: w.from, to: w.to, reason: 'trực can thiệp' });
+    for (const name of w.names) {
+      if (!spared.has(name)) { cuts.push({ name, from: w.from, to: w.to, reason: 'trực can thiệp' }); continue; }
+      const col = WARD.find((q) => m.queues[q]?.includes(name));
+      const slot = m.slots.find((s) => s.date >= w.from);
+      if (col && slot) note(slot, col, `${name} không cắt tua tuần can thiệp${spared.get(name) ? `: ${spared.get(name)}` : ''}`);
+    }
   }
   for (const c of m.inputs.cuts || []) cuts.push({ from: first, to: end, reason: 'cắt tua', ...c });
   // Ai đã trực thay tháng trước (số dư âm) được cắt một lượt.

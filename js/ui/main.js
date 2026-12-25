@@ -44,24 +44,29 @@ const app = {
   async assign({ month, slotId, col, name, note }) {
     const slot = peekMonth(app.state, month).slots.find((s) => s.id === slotId);
     const prev = slot[col] || '';
-    const prevNote = slot.notes?.[col] ?? '';
-    app.ui.undo = { month, slotId, col, label: `${COL_LABEL[col]}, ${slotTitle(slot)}`, from: prev, to: name, note: prevNote };
+    app.ui.undo = { month, slotId, col, label: `${COL_LABEL[col]}, ${slotTitle(slot)}`, from: prev, to: name };
     if (prev === name) app.ui.undo = null;
     await app.write({ month, slotId, col, name, prev, note });
   },
   async undo() {
     const u = app.ui.undo;
     app.ui.undo = null;
-    await app.write({ month: u.month, slotId: u.slotId, col: u.col, name: u.from, prev: u.to, note: u.note });
+    await app.write({ month: u.month, slotId: u.slotId, col: u.col, name: u.from, prev: u.to, note: '' });
   },
   async write(cell) {
-    if (store.saveCell) {
+    // Tháng chưa có trong dữ liệu (đang soạn bằng công cụ xếp lịch) thì lưu cả bộ như cũ.
+    if (store.saveCell && app.state.months[cell.month]) {
+      render(); // đóng ô chọn trước khi chờ lưu, tránh bấm hai lần
+      const busy = h('div', { class: 'busy', role: 'status' }, h('p', null, 'Đang lưu…'));
+      document.body.append(busy);
       try {
         app.state = await store.saveCell(cell);
       } catch (e) {
         app.ui.undo = null;
-        app.toast('Chưa lưu được: ' + e.message, true);
-      }
+        // Người khác vừa đổi ô này: hiện bản mới nhất để xem lại.
+        if (e.code === 'conflict') app.state = e.state;
+        app.toast(e.code === 'conflict' ? e.message : 'Chưa lưu được: ' + e.message, true);
+      } finally { busy.remove(); }
       return render();
     }
     await app.update((state) => {

@@ -1,5 +1,5 @@
 // Bấm một ô để đổi người: chọn từ danh sách, thấy cảnh báo trước khi lưu, không chặn việc chọn.
-import { check, splitNames } from '../core/index.js';
+import { check, checkChange, splitNames } from '../core/index.js';
 import { h, short, weekdayName, field, COL_LABEL } from './dom.js';
 import { peekMonth } from './month.js';
 
@@ -9,7 +9,9 @@ export const slotTitle = (s) => `${weekdayName(s.date)} ${short(s.date)}${s.shif
 const WHY = {
   away: 'đang vắng', selfSwap: 'có báo bận', sameDay: 'hai vị trí cùng ngày', gap: 'trực sát ngày',
   consec: 'cuối tuần liên tiếp', holiday: 'hai buổi lễ', hmClash: 'trùng trực can thiệp',
-  spread: 'lệch cuối tuần', bv: 'khác cọc 1 BV',
+  spread: 'lệch cuối tuần', bv: 'khác cọc 1 BV', unknown: 'không có trong danh sách', inactive: 'ngoài thời gian trực tua',
+  bvOnly: 'chỉ trực cọc 1 BV', nhipTeam: 'ngoài nhóm cấp cứu nhịp', queue: 'ngoài vòng', teeHm: 'Hoàng Mai và SA cùng ngày',
+  pair: 'trùng nhóm CT/SA', load: 'nhiều buổi nhất vòng', empty: 'bỏ trống',
 };
 
 // Ô nào đang có cảnh báo, để tô màu trên lịch.
@@ -26,22 +28,23 @@ export function marksOf(problems) {
   return marks;
 }
 
-// Cảnh báo gắn với việc đặt `value` vào ô: so kết quả kiểm trước và sau khi đổi.
-export function warningsFor(state, m, before, slot, col, value) {
-  const trial = { ...m, slots: m.slots.map((s) => (s.id === slot.id ? { ...s, [col]: value } : s)) };
-  const key = (p) => [p.code, p.slotId, p.col, p.name, p.message].join('|');
-  const seen = new Set(before.map(key));
-  const names = splitNames(value);
-  const most = (p) => p?.message.split('nhiều nhất là ')[1]?.split(', ') ?? [];
-  return check(state, trial).filter((p) => {
-    if (p.code === 'spread') {
-      const old = before.find((q) => q.code === 'spread' && q.col === p.col);
-      return !old || names.some((n) => most(p).includes(n) && !most(old).includes(n));
+// Cảnh báo của tháng: kiểm cả lịch, cộng quy tắc riêng của các ô đã đổi tay (ghép cặp, ngoài vòng…).
+export function monthProblems(state, m) {
+  const out = check(state, m);
+  const seen = new Set(out.map((p) => `${p.slotId}|${p.message}`));
+  for (const cell of new Set((m.edits ?? []).map((e) => `${e.date}${e.shift}|${e.col}`))) {
+    const [slotId, col] = cell.split('|');
+    const slot = m.slots.find((s) => s.id === slotId);
+    if (!slot?.[col]) continue;
+    const own = new Set(out.filter((p) => p.slotId === slotId && p.col === col).map((p) => p.code));
+    for (const p of checkChange(state, m, slotId, col, slot[col])) {
+      if (p.level === 'info' || own.has(p.code)) continue;
+      const message = `${short(slot.date)}: ${p.message}`;
+      if (!seen.has(`${slotId}|${message}`)) out.push({ ...p, message });
+      seen.add(`${slotId}|${message}`);
     }
-    const here = p.slotId === slot.id;
-    if (here && (p.col === col || names.includes(p.name))) return true;
-    return !seen.has(key(p)) && (here || names.includes(p.name));
-  });
+  }
+  return out;
 }
 
 export function openCell(app, slotId, col) {
@@ -65,7 +68,7 @@ function loads(m) {
 }
 
 // Danh sách thả xuống cho vị trí thứ `index` của ô: người không vướng đứng trên, người vướng ghi rõ lý do.
-function choices(state, m, problems, slot, col, parts, index) {
+function choices(state, m, slot, col, parts, index) {
   const rotation = col === 'bv' ? state.doctors.filter((d) => d.bv).map((d) => d.name) : m.queues?.[col] ?? state.queues[col] ?? [];
   const load = loads(m);
   const current = parts[index] ?? '';
@@ -73,20 +76,24 @@ function choices(state, m, problems, slot, col, parts, index) {
   if (current && !names.includes(current)) names.push(current);
   const rows = names.filter((n) => n === current || !parts.includes(n)).map((name) => {
     const value = Object.assign([...parts], { [index]: name }).filter(Boolean).join(' - ');
-    const found = warningsFor(state, m, problems, slot, col, value);
-    const why = [...new Set(found.map((p) => WHY[p.code]).filter(Boolean))];
+    const found = checkChange(state, m, slot.id, col, value).filter((p) => p.level !== 'info');
+    const inside = !rotation.length || rotation.includes(name);
+    // "Ngoài vòng" đã nói ở tên nhóm; "theo lịch bệnh viện" đúng cho mọi người nên không lặp lại.
+    const why = [...new Set(found.filter((p) => p.code !== 'bvSchedule' && !(p.code === 'queue' && !inside))
+      .map((p) => WHY[p.code]).filter(Boolean))];
     const count = load.get(name) ?? 0;
-    return { name, count, why, order: rotation.includes(name) ? rotation.indexOf(name) : rotation.length,
-      group: why.length ? 2 : rotation.includes(name) ? 0 : 1 };
+    return { name, count, why, warn: !inside || why.length > 0, order: inside ? rotation.indexOf(name) : rotation.length,
+      group: !inside ? 2 : why.length ? 1 : 0 };
   }).sort((a, b) => a.group - b.group || a.count - b.count || a.order - b.order || a.name.localeCompare(b.name, 'vi'));
-  const labels = [rotation.length ? 'Cùng vòng, không vướng' : 'Không vướng',
-    rotation.length ? 'Người khác, không vướng' : 'Không vướng', 'Chọn sẽ có cảnh báo'];
+  const labels = rotation.length
+    ? ['Cùng vòng, không vướng', 'Cùng vòng, có cảnh báo', 'Người ngoài vòng']
+    : ['Không vướng', 'Có cảnh báo'];
   const el = h('select', { 'aria-label': parts.length > 1 ? `Người thứ ${index + 1}` : 'Người trực' },
     h('option', { value: '' }, '(để trống)'),
     labels.map((label, g) => {
       const list = rows.filter((r) => r.group === g);
       return list.length > 0 && h('optgroup', { label }, list.map((r) => h('option', { value: r.name },
-        `${r.why.length ? '⚠ ' : ''}${r.name} · ${r.count} buổi${r.why.length ? ': ' + r.why.join(', ') : ''}`)));
+        `${r.warn ? '⚠ ' : ''}${r.name} · ${r.count} buổi${r.why.length ? ': ' + r.why.join(', ') : ''}`)));
     }));
   el.value = current;
   return el;
@@ -104,7 +111,7 @@ export function editor(app, m, problems) {
   // Ô can thiệp có hai người nên có hai danh sách.
   const current = splitNames(value);
   const parts = Array.from({ length: Math.max(col === 'canthiep' ? 2 : 1, current.length) }, (_, i) => current[i] ?? '');
-  const selects = parts.map((_, i) => choices(app.state, m, problems, slot, col, parts, i));
+  const selects = parts.map((_, i) => choices(app.state, m, slot, col, parts, i));
   const chosen = () => {
     const picked = selects.map((s) => s.value);
     return picked.every((n, i) => n === parts[i]) ? value : picked.filter(Boolean).join(' - ');
@@ -119,11 +126,14 @@ export function editor(app, m, problems) {
     // Lý do cũ thuộc về lần đổi trước, không mang sang người mới.
     if (changed && reason.value === oldNote) reason.value = '';
     if (!changed && !reason.value) reason.value = oldNote;
-    const found = warningsFor(app.state, m, problems, slot, col, next);
-    box.replaceChildren(found.length
+    const all = checkChange(app.state, m, slot.id, col, next);
+    const found = all.filter((p) => p.level !== 'info');
+    const info = all.filter((p) => p.level === 'info');
+    box.replaceChildren(...[found.length
       ? h('div', null, h('strong', null, changed ? 'Nếu đổi sẽ vướng:' : 'Ô này đang vướng:'),
           h('ul', { class: 'mine' }, found.map((p) => h('li', { class: p.level }, p.message))))
-      : h('p', { class: 'ok' }, changed ? 'Không vướng quy tắc nào đang kiểm.' : 'Ô này không có cảnh báo.'));
+      : h('p', { class: 'ok' }, changed ? 'Không vướng quy tắc nào đang kiểm.' : 'Ô này không có cảnh báo.'),
+      info.length > 0 && h('ul', { class: 'mine muted' }, info.map((p) => h('li', null, p.message)))].filter(Boolean));
     save.textContent = !changed ? 'Lưu lý do' : found.length ? 'Vẫn đổi' : 'Đổi';
     save.disabled = !changed && reason.value.trim() === oldNote;
   };

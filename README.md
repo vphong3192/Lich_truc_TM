@@ -26,7 +26,8 @@ và thêm dòng vào tab `Ghi chú`.
 ## Cách xếp lịch
 - Ba vòng tua (cọc 1, cọc 2, Hoàng Mai) xoay theo thứ tự, nối tiếp tháng trước; cơ sở đổi theo cặp.
 - Bỏ lượt khi trực can thiệp; người trực 1/2 bỏ cách lượt.
-- Cố xếp cọc 1 khoa trùng ngày với cọc 1 BV (không bắt buộc); người vắng được đổi buổi, không đổi được thì có người trực thay và ghi sổ bù.
+- Cố xếp cọc 1 khoa trùng ngày với cọc 1 BV (không bắt buộc). Vắng dưới 2 tuần: đổi buổi hoặc có người trực thay và ghi sổ bù; từ 2 tuần: cắt, không bù.
+- Cọc 1 hoặc cọc 2 làm được siêu âm thực quản thì kiêm luôn. Cuối tuần thiếu tháng trước được bù tháng sau.
 - Sau đó đổi từng cặp để cân cuối tuần, giãn khoảng cách, ghép siêu âm - can thiệp (quy tắc mềm).
 
 ## Kiểm thử

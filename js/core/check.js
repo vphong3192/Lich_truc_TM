@@ -1,7 +1,7 @@
 import {
   WARD, COLS, COL_LABEL, LEAVE_LABEL, settingsOf, splitNames, leaveCovers, leaveBlocks, deadlineFor,
 } from './common.js';
-import { findIssues, weekendCounts } from './penalty.js';
+import { findIssues, weekendCounts, weekendOwed } from './penalty.js';
 import { contextFor } from './generate.js';
 import { vn } from './dates.js';
 
@@ -50,10 +50,14 @@ export function check(state, m) {
   }
   const counts = weekendCounts(ctx, m);
   for (const col of WARD) {
-    const v = [...counts[col].values()];
-    if (v.length && Math.max(...v) - Math.min(...v) > settings.weekendSpread) {
-      const who = [...counts[col]].filter(([, c]) => c === Math.max(...v)).map(([n]) => n);
-      add('warn', 'spread', `${COL_LABEL[col]}: cuối tuần/lễ chênh ${Math.max(...v) - Math.min(...v)} buổi, nhiều nhất là ${who.join(', ')}`, null, col);
+    // Người được nhận bù buổi còn thiếu từ tháng trước không bị tính là lệch.
+    const owed = weekendOwed(ctx, counts[col]);
+    const v = [...counts[col]].map(([n, [sat, sun]]) => [n, sat + sun - owed.get(n)]);
+    if (!v.length) continue;
+    const max = Math.max(...v.map(([, c]) => c)), min = Math.min(...v.map(([, c]) => c));
+    if (max - min > settings.weekendSpread) {
+      const who = v.filter(([, c]) => c === max).map(([n]) => n);
+      add('warn', 'spread', `${COL_LABEL[col]}: cuối tuần/lễ chênh ${max - min} buổi, nhiều nhất là ${who.join(', ')}`, null, col);
     }
   }
   return out;

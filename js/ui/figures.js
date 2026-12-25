@@ -80,6 +80,7 @@ export function figuresFor(state, months, name) {
       .filter(([col, text]) => !(s.planned?.[col] && s.planned[col] !== s[col])
         && (splitNames(s[col]).includes(name) || text.includes(name)))
       .map(([col, text]) => ({ slot: s, col, holder: s[col], text })))),
+    edits: months.flatMap((m) => (m.edits ?? []).filter((e) => [...splitNames(e.from), ...splitNames(e.to)].includes(name))),
     planned: byRotation.has ? byRotation.n : null,
   };
 }
