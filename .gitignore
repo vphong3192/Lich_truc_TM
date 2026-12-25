@@ -1,0 +1,6 @@
+node_modules/
+seed*.json
+state.json
+tabs.json
+*.xlsx
+node_modules
