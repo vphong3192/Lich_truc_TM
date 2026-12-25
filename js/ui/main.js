@@ -1,11 +1,13 @@
 import { createStore } from '../data/api.js';
-import { h, addMonths, monthLabel } from './dom.js';
+import { h, addMonths, monthLabel, COL_LABEL } from './dom.js';
 import { scheduleView } from './schedule.js';
 import { inputsView } from './inputs.js';
 import { doctorsView } from './doctors.js';
 import { summaryView } from './stats.js';
 import { busyView } from './busy.js';
 import { notesView, pendingComments } from './notes.js';
+import { ensureMonth, peekMonth } from './month.js';
+import { slotTitle } from './editor.js';
 
 const root = document.getElementById('app');
 const LOGO = 'assets/logo-bv.png';
@@ -35,8 +37,45 @@ const app = {
     }
   },
   render: () => render(),
-  // Mặc định chỉ xem; sửa được khi nguồn dữ liệu cho ghi và người dùng bật chỉnh sửa.
+  // Đổi người ở từng ô: luôn sẵn khi nguồn dữ liệu cho ghi.
+  canAssign: () => !!store.saveCell || !store.readonly,
+  // Công cụ xếp lịch (xếp tự động, đầu vào, duyệt) chỉ hiện khi bật.
   canEdit: () => !store.readonly && !!app.ui.editing,
+  async assign({ month, slotId, col, name, note }) {
+    const slot = peekMonth(app.state, month).slots.find((s) => s.id === slotId);
+    const prev = slot[col] || '';
+    const prevNote = slot.notes?.[col] ?? '';
+    app.ui.undo = { month, slotId, col, label: `${COL_LABEL[col]}, ${slotTitle(slot)}`, from: prev, to: name, note: prevNote };
+    if (prev === name) app.ui.undo = null;
+    await app.write({ month, slotId, col, name, prev, note });
+  },
+  async undo() {
+    const u = app.ui.undo;
+    app.ui.undo = null;
+    await app.write({ month: u.month, slotId: u.slotId, col: u.col, name: u.from, prev: u.to, note: u.note });
+  },
+  async write(cell) {
+    if (store.saveCell) {
+      try {
+        app.state = await store.saveCell(cell);
+      } catch (e) {
+        app.ui.undo = null;
+        app.toast('Chưa lưu được: ' + e.message, true);
+      }
+      return render();
+    }
+    await app.update((state) => {
+      const m = ensureMonth(state, cell.month);
+      const s = m.slots.find((x) => x.id === cell.slotId);
+      s[cell.col] = cell.name;
+      s.notes = { ...s.notes };
+      if (cell.note) s.notes[cell.col] = cell.note; else delete s.notes[cell.col];
+      if (cell.col === 'bv') {
+        m.inputs.bv = m.inputs.bv.filter((b) => !(b.date === s.date && b.shift === s.shift));
+        if (cell.name) m.inputs.bv.push({ date: s.date, shift: s.shift, name: cell.name });
+      }
+    });
+  },
   toast(text, bad) {
     const el = h('div', { class: 'toast' + (bad ? ' bad' : ''), role: 'status' }, text);
     document.body.append(el);
@@ -113,7 +152,7 @@ function render() {
           h('input', { type: 'checkbox', checked: !!app.ui.editing, onChange: (e) => {
             app.ui.editing = e.target.checked; app.ui.cell = null; app.ui.day = null;
             app.ui.layout = e.target.checked ? 'table' : 'calendar'; render();
-          } }), 'Chỉnh sửa'),
+          } }), 'Công cụ xếp lịch'),
         store.mode === 'google' && h('button', { class: 'link', onClick: async () => {
           await store.signOut(); app.state = null; render();
         } }, 'Đăng xuất'),

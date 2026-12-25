@@ -95,11 +95,6 @@ thead th { color: var(--accent); border-bottom: 2px solid var(--accent); }
 .drawer > * { flex: none; }
 .drawer-head { display: flex; justify-content: space-between; align-items: start; gap: 8px; }
 .mine { margin: 0; padding-left: 18px; }
-.suggest { list-style: none; margin: 0; padding: 0; }
-.suggest button { width: 100%; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 8px; margin-bottom: 4px; text-align: left; }
-.suggest small { flex-basis: 100%; color: var(--warn); }
-.suggest button.bad small { color: var(--error); }
-
 .field { display: flex; flex-direction: column; gap: 2px; }
 .field > span { font-size: 12px; color: var(--muted); }
 .row-form { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; margin-bottom: 12px; }
@@ -130,6 +125,8 @@ thead th { color: var(--accent); border-bottom: 2px solid var(--accent); }
 .calendar .day.dim { opacity: .4; }
 .calendar .day.mine { border: 2px solid var(--accent); }
 .calendar .day.today, .calendar .day.open { outline: 2px solid var(--accent); }
+.calendar .day { cursor: pointer; }
+.date { border: 0; background: none; padding: 0; text-align: left; font: inherit; color: inherit; }
 .date strong { font-size: 14px; }
 .shift { display: flex; flex-direction: column; min-width: 0; }
 .shift + .shift { border-top: 1px dashed var(--line); padding-top: 3px; }
@@ -137,6 +134,15 @@ thead th { color: var(--accent); border-bottom: 2px solid var(--accent); }
 .line { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .line b { display: inline-block; width: 2em; color: var(--muted); font-weight: 600; font-size: 11px; }
 .line.hit { background: var(--hit); border-radius: 3px; font-weight: 700; }
+button.line { display: block; width: 100%; margin-top: 2px; padding: 1px 4px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface); text-align: left; font: inherit; color: inherit; }
+button.line:hover { border-color: var(--accent); }
+.line.warn { background: var(--warn-bg); border-color: var(--warn); }
+.line.error { background: var(--error-bg); border-color: var(--error); }
+.line.open { outline: 2px solid var(--accent); }
+.pick { width: 100%; padding: 1px 6px; text-align: left; font: inherit; font-weight: 600; }
+.edit-form { display: flex; flex-direction: column; gap: 10px; }
+.edit-form select, .edit-form input { width: 100%; }
+.drawer h2 { margin: 0; }
 .mobile-only { display: none; }
 dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; margin: 0; }
 dt { color: var(--muted); } dd { margin: 0; font-weight: 600; }
