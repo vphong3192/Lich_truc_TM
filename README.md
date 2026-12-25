@@ -1,6 +1,6 @@
 # Lịch trực Trung tâm Tim mạch
 
-Web app để **xem** lịch trực, thống kê buổi trực và ai đang vắng. Lịch hàng tháng do Claude xếp
+Web app để **xem** lịch trực, thống kê buổi trực, ai đang vắng và **ghi chú** (xin nghỉ gấp, điều công tác). Lịch hàng tháng do Claude xếp
 (xem [quy trình](docs/quy-trinh-hang-thang.md)) rồi ghi vào một Google Sheet riêng.
 Repo này công khai nên **không** đưa tên bác sĩ, file Excel hay file dữ liệu vào đây.
 
@@ -17,9 +17,11 @@ Settings > Pages > Source: *Deploy from a branch* > chọn nhánh và thư mục
 4. *Credentials > Create credentials > OAuth client ID*, loại *Web application*; thêm địa chỉ GitHub Pages
    (dạng `https://<tài-khoản>.github.io`) vào *Authorized JavaScript origins*.
 5. Điền Client ID vào `js/data/config.js` (mã Sheet đã điền sẵn).
-6. Trong Google Sheet, bấm *Share* và thêm Gmail của người cần xem.
+6. Trong Google Sheet, bấm *Share* và thêm Gmail: quyền *Viewer* để xem, *Editor* nếu cần ghi chú.
+   Muốn người có quyền Editor chỉ sửa được tab `Ghi chú`: *Data > Protect sheets and ranges* cho các tab còn lại.
 
-Ai không được chia sẻ Sheet thì đăng nhập cũng không thấy gì. Ứng dụng chỉ xin quyền đọc.
+Ai không được chia sẻ Sheet thì đăng nhập cũng không thấy gì. Ứng dụng xin quyền Google Sheets để đọc lịch
+và thêm dòng vào tab `Ghi chú`.
 
 ## Cách xếp lịch
 - Ba vòng tua (cọc 1, cọc 2, Hoàng Mai) xoay theo thứ tự, nối tiếp tháng trước; cơ sở đổi theo cặp.

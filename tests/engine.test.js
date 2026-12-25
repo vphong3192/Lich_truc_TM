@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { generate, check, newMonthSetup, ledger } from '../js/core/index.js';
+import { generate, check, newMonthSetup, ledger, adjust } from '../js/core/index.js';
 import { stateToTables, tablesToState, isoDate, TAB } from '../js/data/sheet.js';
 
 const names = (p, n) => Array.from({ length: n }, (_, i) => `${p}${i + 1}`);
@@ -98,4 +98,25 @@ test('đọc được ngày do Sheet tự định dạng', () => {
   assert.equal(isoDate(46388), '2027-01-01');
   assert.equal(isoDate('2027-01-05'), '2027-01-05');
   assert.equal(TAB.month('2027-01'), 'Lịch 2027-01');
+});
+
+test('vắng đột xuất chỉ đổi các buổi từ ngày bắt đầu, số buổi mỗi người giữ nguyên', () => {
+  const state = makeState();
+  state.months['2027-01'] = generate(state, '2027-01', none());
+  const before = state.months['2027-01'].slots;
+  const target = before.find((s) => s.date >= '2027-01-15');
+  const absent = target.c1;
+  const { month, changes } = adjust(state, '2027-01', [{ name: absent, from: target.date, to: target.date }], '2027-01-15');
+  assert.ok(changes.length >= 2);
+  assert.ok(changes.every((c) => c.date >= '2027-01-15'));
+  assert.notEqual(month.slots.find((s) => s.id === target.id).c1, absent);
+  const count = (slots) => slots.filter((s) => s.c1 === absent).length;
+  assert.equal(count(month.slots), count(before));
+});
+
+test('ghi chú ghi ra Sheet và đọc lại nguyên vẹn', () => {
+  const state = makeState();
+  state.comments = [{ id: 'a1', at: '2027-01-02T03:00:00.000Z', author: 'x@y.z', name: 'A1', from: '2027-01-05',
+    to: '2027-01-06', text: '=nghỉ gấp', status: 'moi', reply: '' }];
+  assert.deepEqual(tablesToState(stateToTables(state)).comments, state.comments);
 });
