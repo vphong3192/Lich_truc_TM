@@ -8,6 +8,7 @@ import { busyView } from './busy.js';
 import { notesView, pendingComments } from './notes.js';
 
 const root = document.getElementById('app');
+const LOGO = 'assets/logo-bv.png';
 const store = createStore();
 const VIEWS = {
   lich: ['Lịch trực', scheduleView],
@@ -74,6 +75,7 @@ function loginView() {
     try { await store.signIn(slot); await load(); } catch (e) { app.toast(e.message, true); }
   });
   return h('main', { class: 'login' },
+    h('img', { src: LOGO, alt: 'Bệnh viện Đại học Y Hà Nội' }),
     h('h1', null, 'Lịch trực Trung tâm Tim mạch'),
     h('p', null, 'Đăng nhập bằng Gmail đã được cấp quyền.'),
     slot);
@@ -100,7 +102,7 @@ function render() {
 
   const parts = [
     h('header', { class: 'top' },
-      h('strong', { class: 'brand' }, 'Lịch trực TT Tim mạch'),
+      h('strong', { class: 'brand' }, h('img', { src: LOGO, alt: 'Bệnh viện Đại học Y Hà Nội' }), 'Lịch trực TT Tim mạch'),
       h('nav', null, visible().map(([id, [label]]) =>
         h('a', { href: '#' + id, 'aria-current': id === view ? 'page' : null }, label,
           id === 'ghichu' && pendingComments(app.state).length > 0 && h('span', { class: 'count warn pill' }, pendingComments(app.state).length)))),

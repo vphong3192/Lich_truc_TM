@@ -13,6 +13,39 @@ export function monthsIn(state, month, period) {
     .sort((a, b) => a.month.localeCompare(b.month));
 }
 
+// Ô thực trực khác thứ tự xoay tua là ô đã đổi. Lý do thường chỉ ghi ở một ô trong vòng đổi,
+// nên tìm vòng đổi ngắn nhất cùng vị trí đi qua ô đó.
+function swapCycle(cells, start) {
+  let paths = [[start]];
+  const seen = new Set([start]);
+  while (paths.length) {
+    // cùng độ dài thì ưu tiên vòng có ghi lý do
+    const closed = paths.filter((path) => path.at(-1).actual === start.planned);
+    if (closed.length) return closed.find((path) => path.some((c) => c.note)) ?? closed[0];
+    const next = [];
+    for (const path of paths) {
+      const { actual } = path.at(-1);
+      for (const c of cells) {
+        if (c.col !== start.col || c.planned !== actual || seen.has(c)) continue;
+        seen.add(c);
+        next.push([...path, c]);
+      }
+    }
+    paths = next;
+  }
+  return [start];
+}
+
+export function swapsIn(month) {
+  const cells = month.slots.flatMap((slot) => WARD
+    .filter((col) => slot.planned?.[col] && slot.planned[col] !== slot[col])
+    .map((col) => ({ slot, col, planned: slot.planned[col], actual: slot[col], note: slot.notes?.[col] })));
+  return cells.map((c) => {
+    const from = c.note ? c : swapCycle(cells, c).find((x) => x.note);
+    return { ...c, reason: from?.note ?? null, noteSlot: from && from !== c ? from.slot : null };
+  });
+}
+
 export function figuresFor(state, months, name) {
   const duties = [];
   const byRotation = { n: 0, has: false };
@@ -41,9 +74,11 @@ export function figuresFor(state, months, name) {
     debts: [...months.flatMap((m) => own(m.debts ?? [])), ...own(state.debts ?? [])],
     leaves: months.flatMap((m) => own(m.inputs?.leaves ?? [])),
     weeks: months.flatMap((m) => (m.inputs?.weeks ?? []).filter((w) => w.names.includes(name))),
-    // ô đổi trực có ghi lý do nhắc đến người này
+    swaps: months.flatMap((m) => swapsIn(m).filter((c) => c.planned === name || c.actual === name)),
+    // ghi chú khác nhắc đến người này, ngoài các ô đã đổi ở trên
     changes: months.flatMap((m) => m.slots.flatMap((s) => Object.entries(s.notes ?? {})
-      .filter(([col, text]) => splitNames(s[col]).includes(name) || text.includes(name))
+      .filter(([col, text]) => !(s.planned?.[col] && s.planned[col] !== s[col])
+        && (splitNames(s[col]).includes(name) || text.includes(name)))
       .map(([col, text]) => ({ slot: s, col, holder: s[col], text })))),
     planned: byRotation.has ? byRotation.n : null,
   };

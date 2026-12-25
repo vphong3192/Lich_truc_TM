@@ -5,6 +5,7 @@ import { peekMonth, ensureMonth } from './month.js';
 const WEEK_TYPES = { canthiep: COL_LABEL.canthiep, nhip: COL_LABEL.nhip };
 
 function leaveNote(state, month, leave) {
+  if (leave.urgent) return 'Được hoãn (việc gấp, được đồng ý)';
   if (leaveBlocks(leave, month, state.settings)) return 'Được hoãn';
   if (leave.type === 'viecrieng') return 'BS tự đổi trực';
   return `Nộp sau hạn ${short(deadlineFor(month, state.settings.leaveDeadlineDay))}`;
@@ -39,15 +40,16 @@ function leaveSection(app, m) {
   from.addEventListener('change', () => { if (to.value < from.value) to.value = from.value; });
   const submitted = h('input', { type: 'date', value: new Date().toISOString().slice(0, 10) });
   const note = h('input', { type: 'text', placeholder: 'VD: công tác Nghệ An' });
+  const urgent = h('input', { type: 'checkbox' });
 
   return h('section', null,
     h('h2', null, 'Công tác và nghỉ'),
     h('p', { class: 'muted' }, `Công tác, đi học: công văn nộp chậm nhất ngày ${app.state.settings.leaveDeadlineDay} của tháng trước mới được hoãn. Cưới hỏi, việc tang được hoãn. Việc riêng bác sỹ tự đổi.`),
     form([field('Bác sỹ', who), field('Loại', type), field('Từ ngày', from), field('Đến ngày', to),
-      field('Ngày nộp', submitted), field('Ghi chú', note)], 'Thêm', () => {
+      field('Ngày nộp', submitted), field('Ghi chú', note), field('Việc gấp, đồng ý hoãn', urgent)], 'Thêm', () => {
       if (to.value < from.value) return app.toast('Ngày kết thúc đang trước ngày bắt đầu', true);
       change(app, (month) => month.inputs.leaves.push({ name: who.value, type: type.value,
-        from: from.value, to: to.value, submitted: submitted.value, note: note.value.trim() }));
+        from: from.value, to: to.value, submitted: submitted.value, note: note.value.trim(), ...(urgent.checked ? { urgent: true } : {}) }));
     }),
     table(['Bác sỹ', 'Loại', 'Ngày', 'Xử lý', 'Ghi chú'], m.inputs.leaves.map((l, i) => [
       [l.name, LEAVE_TYPES[l.type] ?? l.type, l.from === l.to ? short(l.from) : `${short(l.from)}–${short(l.to)}`,
@@ -67,7 +69,7 @@ function bvSection(app, m) {
   };
   return h('section', null,
     h('h2', null, `Cọc 1 BV (${m.inputs.bv.length} buổi)`),
-    h('p', { class: 'muted' }, 'Theo lịch bệnh viện giao. Khi xếp, người trực cọc 1 BV được giữ luôn cọc 1 TTT cùng buổi.'),
+    h('p', { class: 'muted' }, 'Theo lịch bệnh viện giao. Khi xếp, cố cho người đó trực luôn cọc 1 TTT cùng buổi, nhưng không bắt buộc trùng.'),
     form([field('Buổi', slot), field('Bác sỹ', who)], 'Thêm', () => {
       const s = m.slots.find((x) => x.id === slot.value);
       app.ui.bvSlot = m.slots[m.slots.indexOf(s) + 1]?.id;

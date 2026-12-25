@@ -30,6 +30,6 @@ export function busyView(app) {
         h('thead', null, h('tr', null, ['Bác sỹ', 'Ngày', 'Việc', 'Ghi chú'].map((t) => h('th', null, t)))),
         h('tbody', null, list.map((l) => h('tr', null, h('td', null, l.name),
           h('td', null, l.from === (l.to || l.from) ? short(l.from) : `${short(l.from)}–${short(l.to)}`),
-          h('td', null, LEAVE_TYPES[l.type] ?? l.type), h('td', null, l.note))))))),
+          h('td', null, LEAVE_TYPES[l.type] ?? l.type), h('td', null, [l.urgent && 'Việc gấp, được đồng ý hoãn', l.note].filter(Boolean).join('. ')))))))),
   ];
 }

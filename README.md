@@ -17,8 +17,8 @@ Settings > Pages > Source: *Deploy from a branch* > chọn nhánh và thư mục
 4. *Credentials > Create credentials > OAuth client ID*, loại *Web application*; thêm địa chỉ GitHub Pages
    (dạng `https://<tài-khoản>.github.io`) vào *Authorized JavaScript origins*.
 5. Điền Client ID vào `js/data/config.js` (mã Sheet đã điền sẵn).
-6. Trong Google Sheet, bấm *Share* và thêm Gmail: quyền *Viewer* để xem, *Editor* nếu cần ghi chú.
-   Muốn người có quyền Editor chỉ sửa được tab `Ghi chú`: *Data > Protect sheets and ranges* cho các tab còn lại.
+6. Chỉ hai người phụ trách lịch được chia sẻ Google Sheet, quyền *Editor* (để ghi được tab `Ghi chú`).
+   Không thêm ai khác, không bật chia sẻ bằng link.
 
 Ai không được chia sẻ Sheet thì đăng nhập cũng không thấy gì. Ứng dụng xin quyền Google Sheets để đọc lịch
 và thêm dòng vào tab `Ghi chú`.
@@ -26,7 +26,7 @@ và thêm dòng vào tab `Ghi chú`.
 ## Cách xếp lịch
 - Ba vòng tua (cọc 1, cọc 2, Hoàng Mai) xoay theo thứ tự, nối tiếp tháng trước; cơ sở đổi theo cặp.
 - Bỏ lượt khi trực can thiệp; người trực 1/2 bỏ cách lượt.
-- Cọc 1 khoa xếp trùng ngày với cọc 1 BV; người vắng được đổi buổi, không đổi được thì có người trực thay và ghi sổ bù.
+- Cố xếp cọc 1 khoa trùng ngày với cọc 1 BV (không bắt buộc); người vắng được đổi buổi, không đổi được thì có người trực thay và ghi sổ bù.
 - Sau đó đổi từng cặp để cân cuối tuần, giãn khoảng cách, ghép siêu âm - can thiệp (quy tắc mềm).
 
 ## Kiểm thử

@@ -1,6 +1,6 @@
 import { h, field, select, COL_LABEL, QUEUES } from './dom.js';
 
-const GROUPS = [['', 'Chưa phân'], ['CT', 'Can thiệp'], ['SA', 'Siêu âm']];
+const GROUPS = [['', 'Chưa phân'], ['CT', 'Can thiệp'], ['SA', 'Siêu âm'], ['CT/SA', 'Cả hai']];
 
 function rename(state, from, to) {
   // Tên là khoá trong toàn bộ dữ liệu nên đổi ở mọi nơi.

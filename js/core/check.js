@@ -31,7 +31,7 @@ export function check(state, m) {
       }
     }
     if (s.bv && m.queues.c1.includes(s.bv) && s.c1 !== s.bv) {
-      add('warn', 'bv', `${at(s)}: ${s.bv} trực cọc 1 BV nhưng cọc 1 khoa là ${s.c1}`, s, 'c1', s.bv);
+      add('warn', 'bv', `${at(s)}: ${s.bv} trực cọc 1 BV nhưng cọc 1 khoa là ${s.c1} (không bắt buộc trùng)`, s, 'c1', s.bv);
     }
   }
 

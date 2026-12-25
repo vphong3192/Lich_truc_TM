@@ -71,9 +71,11 @@ function dossier(app, months, name, period) {
         h('td', null, when(d.slot)), h('td', null, d.positions.map((c) => COL_LABEL[c]).join(' + ')),
         h('td', { class: 'muted' }, d.slot.holiday ? 'Ngày lễ' : ''))))),
       list('Được cắt buổi', r.cuts.map((c) => [c.date && short(c.date), c.reason].filter(Boolean).join(': ')), 'Không.'),
-      list('Công tác, nghỉ', r.leaves.map((l) => `${span(l.from, l.to)}: ${LEAVE_TYPES[l.type] ?? l.type}${l.note ? ', ' + l.note : ''}`), 'Không.'),
+      list('Công tác, nghỉ', r.leaves.map((l) => `${span(l.from, l.to)}: ${LEAVE_TYPES[l.type] ?? l.type}${l.urgent ? ' (việc gấp, được đồng ý hoãn)' : ''}${l.note ? ', ' + l.note : ''}`), 'Không.'),
       list('Trực bù, trực thay', r.debts.map((d) => `${d.count > 0 ? 'Còn nợ' : 'Đã trực thay'} ${Math.abs(d.count)} buổi: ${d.reason}`), 'Không.'),
-      list('Đổi trực liên quan', r.changes.map((c) => `${when(c.slot)}, ${COL_LABEL[c.col]} (${c.holder || 'trống'}): ${c.text}`), 'Không có ghi nhận.'),
+      list('Buổi đã đổi so với xoay tua', r.swaps.map((c) => `${when(c.slot)}, ${COL_LABEL[c.col]}: xoay tua là ${c.planned}, thực trực ${c.actual || 'trống'}. `
+        + (c.reason ? `Lý do${c.noteSlot ? ` (ghi ở buổi ${short(c.noteSlot.date)})` : ''}: ${c.reason}` : 'Chưa ghi lý do.')), 'Không.'),
+      r.changes.length ? list('Ghi chú đổi trực khác', r.changes.map((c) => `${when(c.slot)}, ${COL_LABEL[c.col]} (${c.holder || 'trống'}): ${c.text}`), '') : null,
       r.weeks.length ? list('Tuần trực can thiệp, cấp cứu nhịp', r.weeks.map((w) => `${COL_LABEL[w.type]} ${span(w.from, w.to)}`), '') : null),
   ];
 }

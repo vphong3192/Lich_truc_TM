@@ -43,6 +43,8 @@ export const deadlineFor = (month, day) => `${prevMonth(month)}-${String(day).pa
 // Lịch nghỉ này có buộc bộ xếp lịch phải tránh không?
 export function leaveBlocks(leave, month, settings) {
   if (leave.type === 'viecrieng') return false; // tự đổi trực cá nhân
+  // Hạn ngày 15 là quy tắc mềm: việc gấp đã được người phụ trách đồng ý thì vẫn hoãn.
+  if (leave.urgent) return true;
   if (NEEDS_DEADLINE.includes(leave.type) && leave.submitted
       && leave.submitted > deadlineFor(month, settings.leaveDeadlineDay)) return false;
   return true;

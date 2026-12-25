@@ -36,7 +36,7 @@ fs.mkdirSync(outDir, { recursive: true });
 const write = (name, value) => fs.writeFileSync(path.join(outDir, name), JSON.stringify(value, null, 1));
 const tables = stateToTables(state);
 write('state.json', state);
-write('tabs.json', Object.fromEntries([TAB.month(month), TAB.queues, TAB.months, TAB.leaves, TAB.debts,
+write('tabs.json', Object.fromEntries([TAB.month(month), TAB.queues, TAB.months, TAB.leaves, TAB.debts, TAB.cuts,
   TAB.summary(month.slice(0, 4))].map((t) => [t, tables[t]])));
 
 const ExcelJS = (await import('exceljs')).default;
